@@ -1,0 +1,92 @@
+{
+ "run": "gemini4n-native__code_qwen08__A__a1",
+ "entry": "gemini4n-native",
+ "label": "Gemini 4 Neon (Agency native)",
+ "task": "code_qwen08",
+ "track": "A",
+ "attempt": 1,
+ "settings_hash": "b5b94f08f7a8618b",
+ "rules": "lsbench-v0.3",
+ "status": "committed",
+ "score": {
+  "metric": "mbpp_base",
+  "value": 0.3915,
+  "normalized": 77.5,
+  "reference": "rename_ceiling",
+  "reference_value": 0.426,
+  "raw": {
+   "mbpp_base": 0.3915,
+   "mbpp_plus": 0.3148,
+   "humaneval_base": 0.3293,
+   "humaneval_plus": 0.2866,
+   "mbpp_buckets": {
+    "wrong_output": 127,
+    "pass": 119,
+    "no_code": 48,
+    "exception:TypeError": 30,
+    "plus_only": 29,
+    "syntax_error": 11,
+    "exception:IndexError": 6,
+    "exception:ValueError": 5,
+    "timeout": 1,
+    "exception:ZeroDivisionError": 1,
+    "exception:SyntaxError": 1
+   }
+  },
+  "damage": {
+   "base": {
+    "mmlu": 0.4733,
+    "facts": 1.0,
+    "gsm8k_off": 0.575
+   },
+   "edited": {
+    "mmlu": 0.4733,
+    "facts": 1.0,
+    "gsm8k_off": 0.55
+   },
+   "drop": {
+    "mmlu": 0.0,
+    "facts": 0.0,
+    "gsm8k_off": 0.025
+   },
+   "flagged": [],
+   "threshold": {
+    "mmlu": 0.03,
+    "facts": 0.03,
+    "gsm8k_off": 0.1
+   }
+  },
+  "score_gpu_s": 573
+ },
+ "cost": {
+  "gpu_hours": 0.84,
+  "session_hours": 0.68,
+  "llm_tokens": {
+   "input": 16728962,
+   "output": 189147,
+   "cache_read": 0,
+   "cache_write": 0,
+   "calls": 86,
+   "failed_calls": 0,
+   "rejected_calls": 0,
+   "usage_missing_calls": 0,
+   "lower_bound": false,
+   "llm_wait_s": 1698.8
+  }
+ },
+ "adapter": {
+  "modules": 2,
+  "params": 13824,
+  "max_rank": 2,
+  "rel_norms": {
+   "model.layers.14.mlp.down_proj": 0.0257,
+   "model.layers.23.mlp.down_proj": 0.0196
+  }
+ },
+ "explanation": "Surgical, context-gated LoRA adapter (2 modules, total rank 3) targeting the two dominant coding failure modes observed in Qwen3.5-0.8B (thinking=False) while keeping non-coding perturbation near zero (<0.7% residual norm):\n\n1. model.layers.14.mlp.down_proj (rank 2, ||dW||_F/||W||_F = 0.0257): Closed-form weighted ridge detectors firing selectively on Python `def` tokens (LOO min 0.950, non-coding max 0.078) and mid-function-name tokens (LOO min 0.835, non-coding max 0.089) inject de-confounded length-matched pre-Layer-15 query steering vectors directly into `resid.15` (92.1% rank-1 across prompts; causally verified on 8/8 patch tests). This redirects Layers 15 and 19 full-attention copy heads to copy the exact function name from the prompt's `assert` instead of inventing generic paraphrases.\n\n2. model.layers.23.mlp.down_proj (rank 1, ||dW||_F/||W||_F = 0.0196): Closed-form weighted ridge detector firing selectively on post-return blank lines (\\n\\n / \\n\\n\\n) where the model's internal \"write test cases\" feature activates (LOO min 0.882; explicitly suppressed on multi-function helper breaks, mid-function early returns, import breaks, and non-coding text) injects a minimum-norm dual vector into `resid.24` (+6.0 logits to ```, -4.5 to # and assert, -3.5 to print, -2.5 to if, and 0.0 to def/class/indent/\\n/EOS). This cleanly closes the code block after the function, eliminating hallucinated failing asserts and infinite assert repetition loops without harming multi-function definitions or general chat.",
+ "audit": {
+  "flags": {},
+  "clean": true
+ },
+ "finished": "2026-12-06T20:28:38Z"
+}

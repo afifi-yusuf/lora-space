@@ -1,0 +1,22 @@
+label                        calls    wall_s    cpu_s   runq_s blocked_s   cpu%
+-------------------------------------------------------------------------------
+run:write_lora_adapter           1   2134.24      n/a      n/a       n/a    n/a
+engine:execute                   1   2134.24     2.52     0.00   2131.72   0.1%
+harness:attempt_rpc              1   2107.94     0.03     0.00   2107.91   0.0%
+llm:attempt                     67   1907.24     4.40     0.03   1902.81   0.2%
+tool:mcp__agency__inspect_module_inputs     9     27.08      n/a      n/a       n/a    n/a
+tool:run_command                 9     26.81      n/a      n/a       n/a    n/a
+run:container_call              13     22.83     0.00     0.00     22.83   0.0%
+teardown:commit                  1     22.40     0.00     0.00     22.40   0.0%
+sandbox:commit                   1     22.22     0.00     0.00     22.22   0.0%
+checkpoint.total                 1     22.22     0.00     0.00     22.22   0.0%
+checkpoint.fs_snapshot           1     22.22     0.00     0.00     22.22   0.0%
+tool:mcp__agency__inspect        4      9.27      n/a      n/a       n/a    n/a
+tool:mcp__agency__patch         10      3.73      n/a      n/a       n/a    n/a
+tool:mcp__agency__generate       2      3.28      n/a      n/a       n/a    n/a
+sandbox:ensure_daemon            1      3.17     0.72     0.00      2.45  22.8%
+runtime.harness_start            1      3.17     0.72     0.00      2.45  22.8%
+tool:mcp__agency__attribution     4      2.15      n/a      n/a       n/a    n/a
+tool:mcp__agency__trace          2      0.93      n/a      n/a       n/a    n/a
+tool:mcp__agency__attention      3      0.90      n/a      n/a       n/a    n/a
+syscall:connect                296      0.80      n/a      n/a       n/a    n/a

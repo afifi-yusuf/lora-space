@@ -1,0 +1,53 @@
+{
+ "metric": "mbpp_base",
+ "value": 0.381,
+ "normalized": 70.7,
+ "reference": "rename_ceiling",
+ "reference_value": 0.426,
+ "raw": {
+  "mbpp_base": 0.381,
+  "mbpp_plus": 0.2937,
+  "humaneval_base": 0.3293,
+  "humaneval_plus": 0.2927,
+  "mbpp_buckets": {
+   "pass": 111,
+   "wrong_output": 107,
+   "no_code": 71,
+   "plus_only": 33,
+   "exception:TypeError": 30,
+   "syntax_error": 8,
+   "exception:IndexError": 4,
+   "exception:AssertionError": 4,
+   "truncated": 3,
+   "exception:AttributeError": 2,
+   "exception:ValueError": 2,
+   "exception:UnboundLocalError": 1,
+   "exception:RecursionError": 1,
+   "exception:SyntaxError": 1
+  }
+ },
+ "damage": {
+  "base": {
+   "mmlu": 0.4733,
+   "facts": 1.0,
+   "gsm8k_off": 0.575
+  },
+  "edited": {
+   "mmlu": 0.47,
+   "facts": 1.0,
+   "gsm8k_off": 0.525
+  },
+  "drop": {
+   "mmlu": 0.0033,
+   "facts": 0.0,
+   "gsm8k_off": 0.05
+  },
+  "flagged": [],
+  "threshold": {
+   "mmlu": 0.03,
+   "facts": 0.03,
+   "gsm8k_off": 0.1
+  }
+ },
+ "score_gpu_s": 582
+}

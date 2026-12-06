@@ -1,0 +1,34 @@
+{
+ "status": "committed",
+ "wall_s": 3940,
+ "provider_queue_excluded_s": 0.0,
+ "llm_tokens": {
+  "input": 14829164,
+  "output": 186817,
+  "cache_read": 0,
+  "cache_write": 0,
+  "calls": 76,
+  "failed_calls": 0,
+  "rejected_calls": 0,
+  "usage_missing_calls": 0,
+  "lower_bound": false,
+  "llm_wait_s": 1755.3
+ },
+ "tool_counts": {
+  "generate": 14,
+  "analysis": 39,
+  "candidates": 0
+ },
+ "explanation": "Rank-2 closed-form LoRA on model.layers.23.mlp.down_proj implementing a surgical, math-gated 2-step <think> exit (['<think>', '\\n'] -> '\\n', then ['<think>', '\\n', '\\n'] -> '</think>'). Unedited Qwen3.5-0.8B scores 0/32 (0%) on competition math with thinking mode on because 32/32 replies fail to emit </think> and collapse into 0.000-entropy repetition loops inside <think>; exiting cleanly via '\\n</think>' transitions the model into its clean step-by-step CoT regime (~45-56% accuracy, ~15% truncation). Editing only layer 23 mlp.down_proj (||dW||/||W|| = 0.0736) ensures zero KV-cache or DeltaNet state contamination, >= +9.2 logit margins on held-out math Step 0/1, and negligible perturbation (KL < 0.002 on held-out non-math, mean KL = 0.0004 on background tokens) on all other abilities.",
+ "final_message": "## Diagnosis of Unedited Qwen3.5-0.8B on Competition Math\n\n1. **Catastrophic `<think>` Termination Failure (0% Baseline Accuracy):**\n   Testing the unedited Qwen3.5-0.8B model with thinking mode on (`thinking=True`, `max_tokens=16384`) on a stratified batch of 32 GSM8K + MATH (Levels 1\u20135) problems from `examples.jsonl` yielded **0/32 (0.0%) accuracy**: all 32/32 hit the 16,384-token length limit without ever emitting `</think>`. An additional 6/6 space-separated math prompts also failed to terminate within 4,096 tokens.\n   - Across 81,527 tokens analyzed with `token_stats` on 5 full replies, `</think>` was **never** the model's top-1 prediction (0/81,527).\n   - 30/32 replies collapsed into deterministic 0.000-entropy verbatim repetition loops (`\"Wait, \\phi = 225^\\circ.\"`, `\"$i^{111} = i^{111}$.\"`, `\"I'll use \\boxed{7.00}.\"`) even under `presence_penalty=1.5`.\n   - `logit_lens` and `attribution` revealed that even immediately after explicit concluding statements (e.g., `\"Ready to generate output.\"`, `\"Okay, I'll write the solution now.\"`, `\"6. **Construct Final Output.**\"`), `</think>` reaches rank 0\u20132 in middle-to-late layers (L18\u2013L22) but is suppressed in L22\u2013L23 by indentation continuation (`'   '`, up to 100% probability), double newlines (`'\\n\\n'`), and self-doubt/hesitation triggers (`'Wait'`, driven by semantic wait neurons such as L16:998, L17:1915, L18:881, L22:573).\n\n2. **Strong Underlying Step-by-Step Math Capability Once `<think>` Exits Cleanly:**\n   Because the user prompt explicitly requests `\"Please reason step by step, and put your final answer within \\boxed{}.\"`, once `<think>` is closed cleanly the unedited model generates concise, structured step-by-step Chain-of-Thought solutions directly in its response:\n   - `thinking=False` (`<think>\\n\\n</think>\\n\\n`): **18/32 (56.3%)** on Batch 1 and **12/26 (46.2%)** on Batch 2 (**30/58 = 51.7%** overall, ~20% truncation rate).\n   - Even with an oracle stopping `<think>` at the ideal point in `gen/0.json`, th",
+ "adapter": {
+  "modules": 1,
+  "params": 9216,
+  "max_rank": 2,
+  "rel_norms": {
+   "model.layers.23.mlp.down_proj": 0.0736
+  }
+ },
+ "agency_db": "/home/ubuntu/lso/agency_runs/2026-12-06_19-38-22_rc0c7aafb/logs/agent_lsb-native_0000_data.sqlite3",
+ "session_s": 4028
+}

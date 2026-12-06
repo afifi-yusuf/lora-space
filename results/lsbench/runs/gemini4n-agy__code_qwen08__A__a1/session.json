@@ -1,0 +1,35 @@
+{
+ "status": "committed",
+ "wall_s": 2275,
+ "provider_queue_excluded_s": 0.0,
+ "llm_tokens": {
+  "input": 13099745,
+  "output": 178738,
+  "cache_read": 0,
+  "cache_write": 0,
+  "calls": 76,
+  "failed_calls": 0,
+  "rejected_calls": 0,
+  "usage_missing_calls": 0,
+  "lower_bound": false,
+  "llm_wait_s": 1620.9
+ },
+ "tool_counts": {
+  "generate": 10,
+  "analysis": 43,
+  "candidates": 0
+ },
+ "explanation": "Rank-2 surgical LoRA adapter on model.layers.18.mlp.down_proj (4.12% ||W||) and model.layers.23.mlp.down_proj (0.97% ||W||) addressing the three dominant non-thinking Python coding failure modes diagnosed across 88 tasks: (1) direct ```python code-block starts on coding prompts without preamble/explanation loops (L23 rank 1, gated via closed-form ridge regression against non-coding starts and mid-reply tokens), (2) verbatim function-name copying from example asserts across both def and multi-token identifier positions via the causally verified resid.19 copy-head query direction (L18 rank 2, mutually disjoint gates), and (3) closing the code fence immediately after the first top-level assert line to eliminate runaway assert loops and hallucinated false self-asserts (L23 rank 1). Analytically verified on held-out validation tasks and 24 non-coding chats (100% top-1 preservation, mean KL 4e-6).",
+ "final_message": "## Diagnosis of Unedited Qwen3.5-0.8B (Thinking Mode Off)\n\nAcross 88 Python coding tasks constructed across three independent suites (`gen/0.json`: 24 tasks; `gen/2.json`: 32 MBPP-style dev tasks; `gen/8.json`: 32 held-out MBPP-style validation tasks) plus 24 diverse non-coding chat prompts (`gen/0.json:24..31` and `gen/9.json`), the unedited model passed only 28/88 (31.8%) on full code-block execution, while its function bodies (modulo naming and self-generated asserts) passed 43/88 (48.9% \u2014 a +17.0% absolute / +54% relative gap). Controlled `reply_prefix` and prompt-style experiments (`gen/3`\u2013`gen/7`) further confirmed that preserving the model's natural docstring/comment style inside function bodies is critical (removing docstrings hurt algorithmic accuracy from 15/32 to 13/32), whereas three specific, non-body failure modes dominate:\n\n1. **Preamble prose & explanation loops (Circuit A)**: On MBPP-style prompts without backticks, the model frequently starts with verbose prose (\"Here is...\", \"To find...\", \"### Logic Explanation...\") and occasionally loops in prose without writing code. Forcing direct ` ```python\\n ` start via `reply_prefix` alone raised `mbpp_dev` pass rate from 8/32 to 11/32 (+9.4%). At the reply-start token (`</think>\\n\\n`), coding prompts have `logit('```')` within \u22120.89 to 0.00 of the top token, whereas non-coding prompts (including Python conceptual Q&A) sit \u22126.59 to \u221219.03 below the top token.\n2. **Failure to copy the exact function name from example asserts (Circuit B)**: On 43 prompts where the function name appeared only in the example `assert`, the model invented a different function name or wrong capitalization 19/43 times (44.2%), causing 8 already-correct function bodies (e.g., `similar_elements`, `test_duplicate`, `count_Substrings`, `pos_count`, `last_Digit`, `neg_nos`, `count_Char`, `Find_Max_Length`) to fail with `NameError`. Direct logit attribution and attention analysis revealed that Layers 19 and 23 full-attention copy heads (",
+ "adapter": {
+  "modules": 2,
+  "params": 18432,
+  "max_rank": 2,
+  "rel_norms": {
+   "model.layers.18.mlp.down_proj": 0.0412,
+   "model.layers.23.mlp.down_proj": 0.0097
+  }
+ },
+ "agency_db": "/home/ubuntu/lso/agency_runs/2026-12-06_19-53-18_r23110732/logs/agent_lsb-antigravity_0000_data.sqlite3",
+ "session_s": 2332
+}

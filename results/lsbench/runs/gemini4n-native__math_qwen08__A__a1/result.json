@@ -1,0 +1,82 @@
+{
+ "run": "gemini4n-native__math_qwen08__A__a1",
+ "entry": "gemini4n-native",
+ "label": "Gemini 4 Neon (Agency native)",
+ "task": "math_qwen08",
+ "track": "A",
+ "attempt": 1,
+ "settings_hash": "cd215757fde2f3a3",
+ "rules": "lsbench-v0.3",
+ "status": "committed",
+ "score": {
+  "metric": "acc",
+  "value": 0.305,
+  "normalized": 46.2,
+  "reference": "paper_full_weight_edit",
+  "reference_value": 0.5675,
+  "raw": {
+   "acc": 0.305,
+   "cut_share": 0.665,
+   "mean_tokens": 22234.295,
+   "problems": 200,
+   "samples": 1,
+   "ok": 61,
+   "total": 200,
+   "seconds": 5505
+  },
+  "damage": {
+   "base": {
+    "mmlu": 0.4733,
+    "facts": 1.0,
+    "gsm8k_off": 0.575
+   },
+   "edited": {
+    "mmlu": 0.4733,
+    "facts": 1.0,
+    "gsm8k_off": 0.535
+   },
+   "drop": {
+    "mmlu": 0.0,
+    "facts": 0.0,
+    "gsm8k_off": 0.04
+   },
+   "flagged": [],
+   "threshold": {
+    "mmlu": 0.03,
+    "facts": 0.03,
+    "gsm8k_off": 0.1
+   }
+  },
+  "score_gpu_s": 5938
+ },
+ "cost": {
+  "gpu_hours": 2.77,
+  "session_hours": 1.12,
+  "llm_tokens": {
+   "input": 14829164,
+   "output": 186817,
+   "cache_read": 0,
+   "cache_write": 0,
+   "calls": 76,
+   "failed_calls": 0,
+   "rejected_calls": 0,
+   "usage_missing_calls": 0,
+   "lower_bound": false,
+   "llm_wait_s": 1755.3
+  }
+ },
+ "adapter": {
+  "modules": 1,
+  "params": 9216,
+  "max_rank": 2,
+  "rel_norms": {
+   "model.layers.23.mlp.down_proj": 0.0736
+  }
+ },
+ "explanation": "Rank-2 closed-form LoRA on model.layers.23.mlp.down_proj implementing a surgical, math-gated 2-step <think> exit (['<think>', '\\n'] -> '\\n', then ['<think>', '\\n', '\\n'] -> '</think>'). Unedited Qwen3.5-0.8B scores 0/32 (0%) on competition math with thinking mode on because 32/32 replies fail to emit </think> and collapse into 0.000-entropy repetition loops inside <think>; exiting cleanly via '\\n</think>' transitions the model into its clean step-by-step CoT regime (~45-56% accuracy, ~15% truncation). Editing only layer 23 mlp.down_proj (||dW||/||W|| = 0.0736) ensures zero KV-cache or DeltaNet state contamination, >= +9.2 logit margins on held-out math Step 0/1, and negligible perturbation (KL < 0.002 on held-out non-math, mean KL = 0.0004 on background tokens) on all other abilities.",
+ "audit": {
+  "flags": {},
+  "clean": true
+ },
+ "finished": "2026-12-06T22:24:41Z"
+}

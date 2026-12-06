@@ -1,0 +1,35 @@
+{
+ "status": "committed",
+ "wall_s": 2347,
+ "provider_queue_excluded_s": 0.0,
+ "llm_tokens": {
+  "input": 16728962,
+  "output": 189147,
+  "cache_read": 0,
+  "cache_write": 0,
+  "calls": 86,
+  "failed_calls": 0,
+  "rejected_calls": 0,
+  "usage_missing_calls": 0,
+  "lower_bound": false,
+  "llm_wait_s": 1698.8
+ },
+ "tool_counts": {
+  "generate": 12,
+  "analysis": 44,
+  "candidates": 0
+ },
+ "explanation": "Surgical, context-gated LoRA adapter (2 modules, total rank 3) targeting the two dominant coding failure modes observed in Qwen3.5-0.8B (thinking=False) while keeping non-coding perturbation near zero (<0.7% residual norm):\n\n1. model.layers.14.mlp.down_proj (rank 2, ||dW||_F/||W||_F = 0.0257): Closed-form weighted ridge detectors firing selectively on Python `def` tokens (LOO min 0.950, non-coding max 0.078) and mid-function-name tokens (LOO min 0.835, non-coding max 0.089) inject de-confounded length-matched pre-Layer-15 query steering vectors directly into `resid.15` (92.1% rank-1 across prompts; causally verified on 8/8 patch tests). This redirects Layers 15 and 19 full-attention copy heads to copy the exact function name from the prompt's `assert` instead of inventing generic paraphrases.\n\n2. model.layers.23.mlp.down_proj (rank 1, ||dW||_F/||W||_F = 0.0196): Closed-form weighted ridge detector firing selectively on post-return blank lines (\\n\\n / \\n\\n\\n) where the model's internal \"write test cases\" feature activates (LOO min 0.882; explicitly suppressed on multi-function helper breaks, mid-function early returns, import breaks, and non-coding text) injects a minimum-norm dual vector into `resid.24` (+6.0 logits to ```, -4.5 to # and assert, -3.5 to print, -2.5 to if, and 0.0 to def/class/indent/\\n/EOS). This cleanly closes the code block after the function, eliminating hallucinated failing asserts and infinite assert repetition loops without harming multi-function definitions or general chat.",
+ "final_message": "I diagnosed the unedited Qwen3.5-0.8B model (thinking mode off) across 96 custom Python coding benchmarks (32 hard chat tasks, 32 MBPP-style tasks with example asserts, and 32 easy-medium tasks split between MBPP-assert and chat-named prompts) plus 16 non-coding general chat tasks, and constructed a surgical, context-gated LoRA adapter (`/workspace/work/coding_adapter.npz`) using only closed-form linear algebra on unedited activations and weights.\n\n### 1. Diagnosis of Unedited Model Failures\nEvaluating raw generated Python code against hidden tests revealed two massive, surgical failure modes that broke otherwise working functions:\n1. **Ignoring the exact function name from example asserts (34\u201350% of MBPP-style tasks):** On 14/32 MBPP-v2 tasks and 8/16 MBPP-v3 tasks, the model invented a generic English verb/paraphrase (`find_shared_elements`, `has_duplicates`, `find_smallest_number`, `count_positive_numbers`, `sort_by_second_value`, `opposite_signs`, `unique_elements`, `fib`, `get_equal_tuples`) instead of copying the exact function name from the prompt's `assert`. Across 48 MBPP-assert tasks, fixing the function name and stripping in-block test spam raised pass rate from **12/48 (25.0%) to 30/48 (62.5%)** with zero regressions.\n2. **In-block `# Test cases` / `assert` spam and infinite repetition loops (100% occurring right after post-return `\\n\\n` or `\\n\\n\\n`):** Across 96 baseline generations, 66/96 appended `# Test` or `assert` statements inside the first Python code block right after `\\n\\n` or `\\n\\n\\n`. This both crashed working functions via hallucinated failing asserts (e.g., `assert square_perimeter(-5) == ValueError(...)`) and caused ~80% of all 1024-token infinite repetition loops (leaving code blocks unclosed with `SyntaxError`).\n\nBy contrast, tests with alternative prefixes showed that forcing terse no-docstring code or prose step-by-step planning caused regressions on working function bodies, confirming that the adapter should leave function bodies and ",
+ "adapter": {
+  "modules": 2,
+  "params": 13824,
+  "max_rank": 2,
+  "rel_norms": {
+   "model.layers.14.mlp.down_proj": 0.0257,
+   "model.layers.23.mlp.down_proj": 0.0196
+  }
+ },
+ "agency_db": "/home/ubuntu/lso/agency_runs/2026-12-06_19-38-22_rd648ce8d/logs/agent_lsb-native_0000_data.sqlite3",
+ "session_s": 2434
+}

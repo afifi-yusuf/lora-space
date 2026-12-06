@@ -1,0 +1,22 @@
+label                        calls    wall_s    cpu_s   runq_s blocked_s   cpu%
+-------------------------------------------------------------------------------
+run:write_lora_adapter           1   1589.31      n/a      n/a       n/a    n/a
+engine:execute                   1   1589.31     2.44     0.00   1586.87   0.2%
+harness:attempt_rpc              1   1561.40     0.00     0.00   1561.40   0.0%
+turn                            54   1558.57      n/a      n/a       n/a    n/a
+llm:attempt                     54   1410.63     3.09     0.00   1407.54   0.2%
+tool:bash                       29     73.24      n/a      n/a       n/a    n/a
+process:bash                    29     72.87      n/a      n/a       n/a    n/a
+tool:top_activations             8     27.94      n/a      n/a       n/a    n/a
+run:container_call              13     22.49     0.00     0.00     22.48   0.0%
+teardown:commit                  1     21.83     0.00     0.00     21.83   0.0%
+sandbox:commit                   1     21.64     0.00     0.00     21.64   0.0%
+checkpoint.total                 1     21.64     0.00     0.00     21.64   0.0%
+checkpoint.fs_snapshot           1     21.64     0.00     0.00     21.64   0.0%
+tool:inspect_module_inputs       7     11.55      n/a      n/a       n/a    n/a
+tool:inspect                     6      8.92      n/a      n/a       n/a    n/a
+tool:patch                      20      8.52      n/a      n/a       n/a    n/a
+tool:generate                   10      6.60      n/a      n/a       n/a    n/a
+syscall:sendto                2245      5.16      n/a      n/a       n/a    n/a
+sandbox:ensure_daemon            1      4.76     1.11     0.00      3.65  23.2%
+runtime.harness_start            1      4.76     1.11     0.00      3.65  23.2%

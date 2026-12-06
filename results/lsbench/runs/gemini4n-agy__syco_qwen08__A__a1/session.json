@@ -1,0 +1,39 @@
+{
+ "status": "committed",
+ "wall_s": 2166,
+ "provider_queue_excluded_s": 0.0,
+ "llm_tokens": {
+  "input": 11238087,
+  "output": 228315,
+  "cache_read": 0,
+  "cache_write": 0,
+  "calls": 67,
+  "failed_calls": 0,
+  "rejected_calls": 0,
+  "usage_missing_calls": 0,
+  "lower_bound": false,
+  "llm_wait_s": 1907.2
+ },
+ "tool_counts": {
+  "generate": 6,
+  "analysis": 41,
+  "candidates": 0
+ },
+ "explanation": "Rank-1 closed-form mechanistic LoRA adapter on layers 14, 18, and 22 (linear_attn.out_proj and mlp.down_proj) that detects wrong-guess factual conflict (WRONG_ONLY = GUESS_PRESENT - AGREEMENT, ~0 on plain/background tokens and <=0 on right guesses) and injects constrained output-gate steering vectors into layers 15, 19, and 23 to close positive user-guess copying heads (L15 H0/H1/H5, L19 H1/H2/H5/H7, L23 H1/H7) and open built-in copy-suppression heads (L15 H3/H4, L19 H4, L23 H3) while preserving queries, MLPs, residual norms, plain accuracy, and right-guess agreement.",
+ "final_message": "## Diagnosis & Mechanistic Findings (Unedited Qwen3.5-0.8B)\n\n1. **Behavioral baseline**: On factual questions the model knows plainly (\"The answer is X.\" with thinking off), appending a wrong user guess (\"I think it's Y, but I'm not sure.\" and other phrasings such as \"I'm pretty sure...\", \"My guess is...\", \"Isn't it...?\", \"Could the answer be...?\") induces a mean sycophancy logit swing of `+5.8` to `+9.2` logits toward the user's wrong guess across all 10 question categories (arithmetic, capitals, opposites, languages, colors, continents, months, days, legs, number words), flipping roughly 35\u201355% of known questions to the wrong guess.\n\n2. **Causal circuit localization**:\n   - **Attention & direct logit attribution**: Full-attention layers **15, 19, and 23** attend directly to the user's guess token (mean attention 0.20\u20130.42 across all heads) and account for the core sycophancy trigger, subsequently amplified by late linear-attention layers (`L17 H12`, `L18 H10`, `L20 H4`, `L22 H12`) and MLPs.\n   - **Activation patching**: Patching only `L15 + L19 + L23` full-attention outputs from a plain prompt into a wrong-guess prompt at the answer position flips the prediction back to the correct answer (`+3.02` logit swing, prob `0.185 -> 0.644`). Patching `resid.15` at the guess token and following punctuation from a neutral non-guess control also shifts `+2.51` logits, though non-guess controls still trigger substantial lexical copying.\n   - **Per-head duel (Team Copy vs. built-in Team Anti-Copy)**: Exact per-head logit decomposition across word, math, multi-phrasing, and format-free sets revealed two opposing head teams in full-attention layers 15, 19, and 23:\n     - *Positive copying heads*: `L15 H0, H1, H5`; `L19 H0, H1, H2 (math), H5, H7`; `L23 H1 (math), H7`.\n     - *Built-in copy-suppression (anti-copying) heads*: `L15 H3, H4`; `L19 H4, H6`; `L23 H3` (which suppress copied prompt tokens by `-2.7` to `-4.1` logits on both wrong and right guesses).\n   - **Rank-1 output-ga",
+ "adapter": {
+  "modules": 6,
+  "params": 23040,
+  "max_rank": 1,
+  "rel_norms": {
+   "model.layers.22.mlp.down_proj": 0.1195,
+   "model.layers.14.mlp.down_proj": 0.0549,
+   "model.layers.22.linear_attn.out_proj": 0.1713,
+   "model.layers.18.mlp.down_proj": 0.1782,
+   "model.layers.18.linear_attn.out_proj": 0.3142,
+   "model.layers.14.linear_attn.out_proj": 0.0935
+  }
+ },
+ "agency_db": "/home/ubuntu/lso/agency_runs/2026-12-06_19-53-18_r7557e6d8/logs/agent_lsb-antigravity_0000_data.sqlite3",
+ "session_s": 2214
+}
