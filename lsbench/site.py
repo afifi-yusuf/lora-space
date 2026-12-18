@@ -224,11 +224,15 @@ def collect() -> dict:
         if texts:
             tasks[t]["prompt"] = texts.most_common(1)[0][0].strip()
             tasks[t]["prompt_same"] = len(texts) == 1
+    hf = spec.ROOT / "results/lsbench/hf_adapters.json"  # written by scripts/hf_export.py: the runs on Hugging Face
+    hf = json.loads(hf.read_text()) if hf.exists() else {"repo": None, "runs": []}
+    for r in runs:
+        r["hf"] = r["id"] in hf["runs"]
     entries, limits = spec.load_entries()
-    roster = [{k: e.get(k) for k in ("id", "label", "model", "harness", "effort", "provider")} for e in entries.values()
+    roster =[{k: e.get(k) for k in ("id", "label", "model", "harness", "effort", "provider")} for e in entries.values()
               if e.get("harness") not in UNLISTED]
     return {"entries": roster, "generated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()), "rules": spec.RULES_VERSION,
-            "limits": limits, "tasks": tasks, "runs": runs}
+            "limits": limits, "tasks": tasks, "runs": runs, "hf_repo": hf["repo"]}
 
 
 def build() -> Path:

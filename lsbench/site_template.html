@@ -593,6 +593,7 @@ footer a { color: inherit; }
     <div class="hero-main"><h1>A benchmark for hand-written LoRAs</h1>
       <div class="links">
         <a href="https://github.com/afifi-yusuf/lora-space"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>GitHub</a>
+        <a class="ghost" href="https://huggingface.co/afifi-yusuf/lora-space-adapters">Adapters on Hugging Face</a>
         <a class="ghost" href="https://rikiyat.github.io/blog/weight-space-programming/"><span class="by">Inspired by</span>Weight-Space Programming<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 11 11 5M6 5h5v5"/></svg></a>
       </div></div>
     <div class="hero-copy">
@@ -693,7 +694,7 @@ footer a { color: inherit; }
     <div class="foot-row">
       <div class="foot-id"><svg class="foot-mark" viewBox="0 0 20 20" aria-hidden="true"><rect x="0" y="6" width="4" height="14" rx="1" fill="var(--mark-b)"/><rect x="6" y="0" width="14" height="4" rx="1" fill="var(--mark-a)"/><rect x="6" y="6" width="14" height="14" rx="1.5" fill="currentColor"/></svg>
         <div><span class="brand">LoRA-Space Bench</span><p>A benchmark for hand-written LoRAs</p></div></div>
-      <nav class="foot-links" aria-label="Footer"><a href="#leaderboard">Leaderboard</a><a href="#tasks">Tasks</a><a href="#runs">Runs</a><a href="#rules">Rules</a><a href="#questions">Questions</a><a href="https://github.com/afifi-yusuf/lora-space">GitHub</a><a href="https://rikiyat.github.io/blog/weight-space-programming/">Weight-Space Programming</a></nav>
+      <nav class="foot-links" aria-label="Footer"><a href="#leaderboard">Leaderboard</a><a href="#tasks">Tasks</a><a href="#runs">Runs</a><a href="#rules">Rules</a><a href="#questions">Questions</a><a href="https://github.com/afifi-yusuf/lora-space">GitHub</a><a href="https://huggingface.co/afifi-yusuf/lora-space-adapters">Hugging Face</a><a href="https://rikiyat.github.io/blog/weight-space-programming/">Weight-Space Programming</a></nav>
     </div>
     <div class="foot-base"><span id="foot-l"></span></div>
   </div>
@@ -1307,7 +1308,7 @@ function selectRun(id) {
       ${kv("Editor tokens", tk.input ? (tk.lower_bound ? "≥ " : "") + (tk.input / 1e6).toFixed(2) + "M" : "–", tk.input ? "input" + (tk.output ? ", " + (tk.output / 1e3).toFixed(0) + "K output" : "") : (tk.note || ""))}
       ${kv("Damage", r.scored ? (dmgText(r) ? "flagged" : "not flagged") : "–", esc(dmgText(r)))}
       ${kv("Adapter", ad.params ? ad.params.toLocaleString("en-US") : "–", ad.params ? `numbers, rank ${ad.max_rank}` : "")}</dl>
-      ${ad.params ? `<p class="small"><a href="https://github.com/afifi-yusuf/lora-space/tree/main/results/lsbench/runs/${encodeURIComponent(r.id)}">This run’s files on GitHub</a>: the adapter (<span class="mono">adapter.npz</span>), its score and every tool call.</p>` : ""}
+      ${ad.params ? `<p class="small"><a href="https://github.com/afifi-yusuf/lora-space/tree/main/results/lsbench/runs/${encodeURIComponent(r.id)}">This run’s files on GitHub</a>: the adapter (<span class="mono">adapter.npz</span>), its score and every tool call.${r.hf ? ` <a href="https://huggingface.co/${D.hf_repo}/tree/main/${encodeURIComponent(r.id)}">The adapter on Hugging Face</a>, ready to load with PEFT.` : ""}</p>` : ""}
     <div class="part"><h4>The edit, in the editor’s words</h4>${prose(r.explanation || (failed(r) ? "No adapter was committed." : "No explanation was recorded."), 420, "explanation")}${mods && !r.edit_map ? `<p class="small wrap-any">${mods}</p>` : ""}</div>
     ${r.final_message ? `<div class="part"><h4>${failed(r) || /^The harness/.test(r.final_message) ? "How the session ended" : "The editor’s last message"}</h4>${prose(r.final_message, 320, "message")}</div>` : ""}
     ${cands.length || r.track === "B" ? `<div class="part"><h4>Candidates tested before committing</h4>${cand}</div>` : ""}
