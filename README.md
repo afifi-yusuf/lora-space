@@ -113,6 +113,7 @@ results/lsbench/
   pilots/                 runs made under earlier rule versions
 infra/
   setup_gpu.sh            sets up a GPU host (pinned versions in requirements-gpu.lock)
+  agency_checkout.sh      puts Agency at ~/agency: the published build (agency/published.patch) or upstream main
   lsbench_setup.sh        adds Agency, the sandbox image and the task data to that host
   grid/                   launches and balances a fleet of GPU workers, and pulls back finished runs
 src/lso/, scripts/        target-model definitions and the earlier LSO experiments the benchmark grew out of
@@ -127,17 +128,25 @@ docs/                     the benchmark's design notes and the original LSO rese
 - A GPU host. One L4 (24 GB) is enough for Qwen3.5-0.8B. `infra/setup_gpu.sh` expects Ubuntu 24.04.
 - Docker on that host, for the editor's sandbox.
 - **[Agency](https://github.com/agency-project/Agency)**, the open-source layer the harnesses run in.
-  `infra/lsbench_setup.sh` installs it from a checkout at `~/agency`, so clone it there first.
+  `infra/agency_checkout.sh` puts it at `~/agency`. By default that is the build the grid last ran on, copied from a
+  grid host: upstream `ac43098` plus `infra/agency/published.patch`, with the harness CLIs it pins (Claude Code
+  2.1.311, Codex 0.147.0). Cells run before Fable 5.2 and Gemini used an earlier copy of it, and the Gemini 4 Neon
+  cells in Antigravity CLI used 1.5.25 instead of the pinned 1.5.9.
+  `infra/agency_checkout.sh main` gives current upstream plus the fixes lsbench needs that are still in review:
+  [#142](https://github.com/agency-project/Agency/pull/142), [#143](https://github.com/agency-project/Agency/pull/143),
+  [#144](https://github.com/agency-project/Agency/pull/144) and [#145](https://github.com/agency-project/Agency/pull/145).
+  Without them, upstream cuts off any tool call that runs longer than 5 seconds, and native-harness sessions fail
+  within their first few requests.
 - API credentials for each editor model you want to run, in `secrets.env` at the repo root. The file is git-ignored;
   keep it `chmod 600`. The variable names each entry needs are in `entries.toml`.
 
 ### Set up a GPU host
 
 ```bash
-git clone https://github.com/agency-project/Agency.git ~/agency
 git clone https://github.com/afifi-yusuf/lora-space.git ~/lso && cd ~/lso
+bash infra/agency_checkout.sh  # Agency at ~/agency: the published build; add `main` for current upstream
 bash infra/setup_gpu.sh        # venv with vLLM, torch and transformers; the editor sandbox
-bash infra/lsbench_setup.sh    # Agency, the Docker sandbox image, practice and held-out data
+bash infra/lsbench_setup.sh    # Agency and its harness CLIs, the Docker sandbox image, practice and held-out data
 LSO_TARGET=qwen .venv/bin/python -m lsbench.selftest   # exercises every tool; no editor model involved
 ```
 

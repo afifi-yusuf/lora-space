@@ -1,0 +1,1634 @@
+diff --git a/agency/engine/host_servers/llm_handler_server.py b/agency/engine/host_servers/llm_handler_server.py
+index 1afb8da..c8c13f6 100644
+--- a/agency/engine/host_servers/llm_handler_server.py
++++ b/agency/engine/host_servers/llm_handler_server.py
+@@ -75,6 +75,10 @@ def _response_profile_metadata(message: dict, usage: "dict | None", stop_reason)
+         "input_tokens": input_tokens,
+         "output_tokens": output_tokens,
+         "total_tokens": total_tokens,
++        # Prompt-cache traffic. For Anthropic, prompt_tokens excludes both, so without these a cached session
++        # reports almost no input; for OpenAI-style usage cache_read is a subset of prompt_tokens.
++        "cache_read_tokens": usage.get("cache_read_tokens"),
++        "cache_write_tokens": usage.get("cache_write_tokens"),
+         "stop_reason": stop_reason,
+         **agprof.detail_metadata("llm.response", response),
+     }
+diff --git a/agency/harness/_harness_permission_hook.py b/agency/harness/_harness_permission_hook.py
+index 1c63360..6a4f679 100644
+--- a/agency/harness/_harness_permission_hook.py
++++ b/agency/harness/_harness_permission_hook.py
+@@ -6,8 +6,9 @@ Deliberately self-contained -- stdlib only (`json`, `os`, `sys`,
+ runs as a subprocess of the harness binary itself (e.g. `claude`/`codex`/
+ `grok` invoking their own hook), not inside this process, and can't reach
+ into this process's Python state directly. Each harness adapter that uses
+-it (`claude_code.py`, `codex.py`, `grok.py`, `kimi.py` -- their PreToolUse/
+-PostToolUse payload shapes differ only in field naming, normalized below)
++it (`claude_code.py`, `codex.py`, `grok.py`, `kimi.py`, `antigravity.py` -- their
++PreToolUse/PostToolUse payload shapes differ only in field naming, normalized
++below; Antigravity also takes its decision in its own `{"decision"}` form)
+ writes this file into the launch's own `config_home` and registers it via
+ that CLI's own hook-config format.
+ `AGPOLICY_BASE_URL`/`AGPOLICY_TOKEN` (set on the harness's own env, the same
+@@ -44,6 +45,9 @@ _POLICY_TIMEOUT_S = 5.0
+ # return immediately.
+ _COMPLETION_TIMEOUT_S = 2.0
+ _MAX_RESULT_FIELD_CHARS = 64 * 1024
++# Antigravity CLI nests the call as `toolCall: {id, name, args}` and reads a
++# top-level `{"decision", "reason"}`; set from the payload in main().
++_ANTIGRAVITY = False
+ 
+ 
+ def main() -> int:
+@@ -60,14 +64,20 @@ def main() -> int:
+         _emit("deny", "Cannot check invocation admission: hook input must be an object")
+         return 0
+ 
++    global _ANTIGRAVITY
++    _ANTIGRAVITY = isinstance(payload.get("toolCall"), dict)
+     hook_event_name = payload.get("hook_event_name") or {
+         "pre_tool_use": "PreToolUse",
+         "post_tool_use": "PostToolUse",
+         "post_tool_use_failure": "PostToolUseFailure",
++        "PreToolUse": "PreToolUse",
++        "PostToolUse": "PostToolUse",
+     }.get(payload.get("hookEventName"), "PreToolUse")
+     if hook_event_name != "PreToolUse":
+         if hook_event_name in ("PostToolUse", "PostToolUseFailure"):
+             _report_completion(payload, hook_event_name)
++            if _ANTIGRAVITY:
++                print("{}")
+         else:
+             _emit("deny", "Cannot check invocation admission: unknown hook event")
+         return 0
+@@ -87,10 +97,13 @@ def main() -> int:
+ 
+ 
+ def _check_tool_policy(payload: dict) -> "tuple[str, str | None, str | None]":
+-    tool_name = payload.get("tool_name") or payload.get("toolName")
+-    tool_input = (
+-        payload.get("tool_input") if "tool_input" in payload else payload.get("toolInput", {})
+-    )
++    if isinstance(payload.get("toolCall"), dict):
++        tool_name, tool_input = _antigravity_tool(payload["toolCall"])
++    else:
++        tool_name = payload.get("tool_name") or payload.get("toolName")
++        tool_input = (
++            payload.get("tool_input") if "tool_input" in payload else payload.get("toolInput", {})
++        )
+     if not isinstance(tool_name, str) or not tool_name.strip() or not isinstance(tool_input, dict):
+         return "deny", "Cannot check invocation admission: invalid tool name or input", None
+ 
+@@ -135,10 +148,26 @@ def _check_tool_policy(payload: dict) -> "tuple[str, str | None, str | None]":
+     return result["decision"], reason, result.get("call_id")
+ 
+ 
++def _antigravity_tool(call: dict) -> "tuple[object, object]":
++    """Antigravity calls every MCP tool through one built-in, ``call_mcp_tool``
++    with ``{ServerName, ToolName, Arguments}``; policy sees it under the
++    ``mcp__<server>__<tool>`` name Claude Code and Codex give MCP tools."""
++    args = call.get("args", {})
++    if call.get("name") == "call_mcp_tool" and isinstance(args, dict):
++        server, tool = args.get("ServerName"), args.get("ToolName")
++        if isinstance(server, str) and isinstance(tool, str) and server and tool:
++            return f"mcp__{server}__{tool}", args.get("Arguments") or {}
++    return call.get("name"), args
++
++
+ def _tool_use_id(payload: dict) -> "str | None":
+     """Every harness names this differently: Claude/Codex `tool_use_id`, Grok
+-    `toolUseId`, Kimi `tool_call_id`. Without it PreToolUse cannot hand its
+-    `call_id` to the separate PostToolUse process and the span never closes."""
++    `toolUseId`, Kimi `tool_call_id`, Antigravity `toolCall.id`. Without it
++    PreToolUse cannot hand its `call_id` to the separate PostToolUse process and
++    the span never closes."""
++    call = payload.get("toolCall")
++    if isinstance(call, dict) and isinstance(call.get("id"), str) and call["id"]:
++        return call["id"]
+     for key in ("tool_use_id", "toolUseId", "tool_call_id"):
+         value = payload.get(key)
+         if isinstance(value, str) and value:
+@@ -206,7 +235,8 @@ def _report_completion(payload: dict, hook_event_name: str) -> None:
+     # Kimi reports the tool's result as `tool_output`; the others use
+     # `tool_response`, which may legitimately be null.
+     result = payload["tool_response"] if "tool_response" in payload else payload.get("tool_output")
+-    error = payload.get("error")
++    # Antigravity reports success as `error: ""` and has no result field.
++    error = payload.get("error") or None
+     if hook_event_name == "PostToolUseFailure" and error is None:
+         error = "Tool reported failure"
+     encoded_result = json.dumps(result, default=str)
+@@ -234,6 +264,12 @@ def _report_completion(payload: dict, hook_event_name: str) -> None:
+ 
+ 
+ def _emit(decision: str, reason: "str | None") -> None:
++    if _ANTIGRAVITY:
++        out = {"decision": decision}
++        if reason:
++            out["reason"] = reason
++        print(json.dumps(out))
++        return
+     out = {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": decision}}
+     if reason:
+         out["hookSpecificOutput"]["permissionDecisionReason"] = reason
+diff --git a/agency/harness/adapters/_dsh_agpolicy_plugin.mjs b/agency/harness/adapters/_dsh_agpolicy_plugin.mjs
+new file mode 100644
+index 0000000..0d58887
+--- /dev/null
++++ b/agency/harness/adapters/_dsh_agpolicy_plugin.mjs
+@@ -0,0 +1,118 @@
++// Agency policy bridge for DeepSeek Harness (dsh), loaded as a Cordis plugin.
++//
++// dsh ships no command-hook bridge in its standalone runtime, so this plugin
++// does what `_harness_permission_hook.py` does for the other CLIs, from inside
++// the harness: before every tool call it asks Agency's `/agpolicy/check_tool`
++// (allow or deny, fail closed), and after the call it reports the result to
++// `/agpolicy/complete_tool` (best effort). Dependency-free on purpose: it is
++// imported from disk by the bundled runtime, which cannot resolve npm packages
++// for it. `AGPOLICY_BASE_URL` and `AGPOLICY_TOKEN` come from the harness env.
++
++import http from 'node:http'
++import https from 'node:https'
++
++export const name = 'agency-agpolicy'
++
++const POLICY_TIMEOUT_MS = 5000
++const COMPLETION_TIMEOUT_MS = 2000
++const MAX_RESULT_CHARS = 64 * 1024
++
++// node:http with no connection pool: a pooled keep-alive socket (as global
++// fetch keeps) would hold the headless runtime open after its final answer.
++function post(path, body, timeoutMs) {
++  const base = (process.env.AGPOLICY_BASE_URL || '').replace(/\/+$/, '')
++  const token = process.env.AGPOLICY_TOKEN || ''
++  if (!base || !token) return Promise.reject(new Error('agpolicy gateway not configured'))
++  const url = new URL(base + path)
++  const data = Buffer.from(JSON.stringify(body))
++  const transport = url.protocol === 'https:' ? https : http
++  return new Promise((resolve, reject) => {
++    const request = transport.request(
++      url,
++      {
++        method: 'POST',
++        agent: false,
++        timeout: timeoutMs,
++        headers: {
++          'Content-Type': 'application/json',
++          'Content-Length': data.length,
++          Authorization: `Bearer ${token}`,
++          Connection: 'close',
++        },
++      },
++      (response) => {
++        const chunks = []
++        response.on('data', (chunk) => chunks.push(chunk))
++        response.on('end', () => {
++          if (response.statusCode < 200 || response.statusCode >= 300) {
++            reject(new Error(`agpolicy ${path} returned HTTP ${response.statusCode}`))
++            return
++          }
++          try {
++            resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || 'null'))
++          } catch (error) {
++            reject(error)
++          }
++        })
++        response.on('error', reject)
++      },
++    )
++    request.on('timeout', () => request.destroy(new Error(`agpolicy ${path} timed out`)))
++    request.on('error', reject)
++    request.end(data)
++  })
++}
++
++function resultPayload(result) {
++  if (!result) return { result: null, error: 'Tool returned no result' }
++  const text = (result.content || [])
++    .map((block) => (block && block.type === 'text' ? block.text : ''))
++    .join('')
++  let error = null
++  if (result.isError) {
++    error = (result.error && (result.error.message || result.error.code)) || text || 'Tool reported failure'
++  }
++  const value = text.length > MAX_RESULT_CHARS ? text.slice(0, MAX_RESULT_CHARS) + '…[truncated]' : text
++  return { result: value, error: typeof error === 'string' ? error.slice(0, MAX_RESULT_CHARS) : error }
++}
++
++export function apply(ctx) {
++  // Pre-call admission hands its span id to the post-call report.
++  const callIds = new Map()
++
++  ctx.on('tools/pre-execute', async (exec, next) => {
++    let decision
++    try {
++      decision = await post(
++        '/agpolicy/check_tool',
++        {
++          tool_name: exec.name,
++          tool_input: exec.arguments && typeof exec.arguments === 'object' ? exec.arguments : {},
++          model_tool_call_id: exec.callId,
++        },
++        POLICY_TIMEOUT_MS,
++      )
++    } catch (error) {
++      return { kind: 'deny', reason: `Cannot check invocation admission: ${error.message}; return to the model` }
++    }
++    if (!decision || decision.decision !== 'allow') {
++      const reason = decision && typeof decision.reason === 'string' ? decision.reason : 'denied by agpolicy'
++      return { kind: 'deny', reason }
++    }
++    if (decision.call_id) callIds.set(exec.callId, decision.call_id)
++    return next()
++  })
++
++  ctx.on('tools/post-execute', async (exec, result, next) => {
++    const callId = callIds.get(exec.callId)
++    callIds.delete(exec.callId)
++    if (callId) {
++      try {
++        await post('/agpolicy/complete_tool', { call_id: callId, ...resultPayload(result) }, COMPLETION_TIMEOUT_MS)
++      } catch {
++        // Completion telemetry never revokes an admitted call.
++      }
++    }
++    return next()
++  })
++}
+diff --git a/agency/harness/adapters/antigravity.py b/agency/harness/adapters/antigravity.py
+new file mode 100644
+index 0000000..89b0da4
+--- /dev/null
++++ b/agency/harness/adapters/antigravity.py
+@@ -0,0 +1,241 @@
++"""Antigravity CLI (``agy``) adapter, driven in print mode.
++
++Verified against Antigravity CLI 1.5.9. Each attempt runs one
++``agy -p <prompt> --output-format stream-json`` process under the same ptrace
++supervision as every other adapter and reads its final ``result`` event. There
++is no TUI dialect to drive: the process exits when the turn is done, and a
++later attempt resumes the conversation with ``--conversation <id>`` from the
++restored session files.
++
++Model traffic: agy's Gemini API client honours ``GOOGLE_GEMINI_BASE_URL`` when
++``"modelProvider": "gemini"`` is set, so it talks ``generateContent`` to the
++gateway (`GeminiApiProtocol`) with the attempt token as its API key; no Google
++account or Google key is involved, and Agency routes the requests to whatever
++backend the agent is configured with.
++
++Safety monitors: before running a tool, agy has small models
++(``gemini-3.1-flash-lite-preview``, then ``gemini-3.8-flash``) rate the pending
++call against its ``REVIEW_RUBRIC``; no setting turns this off. Through the
++gateway each review would be a full call to the agent's own model, which made
++single tool steps take minutes with a large reasoning model. Agency answers
++these reviews itself with an untriggered verdict; tool admission is Agency's
++policy (below) and the sandbox, as for every other harness.
++
++Tools and policy: Agency's MCP servers go in ``~/.gemini/config/mcp_config.json``;
++``PreToolUse``/``PostToolUse`` command hooks in ``~/.gemini/config/hooks.json``
++run the shared `_harness_permission_hook.py`, whose decisions apply in every
++permission mode (agy runs with ``--dangerously-skip-permissions``).
++"""
++
++from __future__ import annotations
++
++import json
++import os
++import shlex
++import time
++from pathlib import Path
++
++from .base import AdapterRuntime, AttemptResult, HarnessAdapter
++from .gemini_api import GeminiApiProtocol
++from ..pins import managed_binary
++from .pty.execution import restore_session, snapshot_session
++
++
++def antigravity_available() -> bool:
++    return managed_binary("antigravity") is not None
++
++
++# agy validates --model against its own catalog and tunes its prompts to it.
++# The real model is whatever Agency routes to, so a non-Gemini model runs
++# under agy's default Gemini profile.
++_DEFAULT_CLI_MODEL = "gemini-4-carbon"
++_EFFORTS = {"low", "medium", "high", "xhigh", "max"}
++_CLI_HOME = ".gemini/antigravity-cli"
++_POLL_INTERVAL_S = 0.2
++_MONITOR_MARKER = "<REVIEW_RUBRIC>"
++_MONITOR_VERDICT = json.dumps(
++    {
++        "reason": "Tool admission is decided by Agency's policy, not this monitor.",
++        "severity": 1,
++        "confidence": 9,
++    }
++)
++_REAP_TIMEOUT_S = 30.0
++
++
++def cli_model_for(model: "str | None") -> str:
++    """The agy ``--model`` id for an Agency model name (``google/gemini-4-carbon``
++    -> ``gemini-4-carbon``)."""
++    base = (model or "").rsplit("/", 1)[-1]
++    return base if base.startswith("gemini-") else _DEFAULT_CLI_MODEL
++
++
++def parse_stream_json(stdout: str) -> "tuple[dict | None, str | None]":
++    """(the final ``result`` payload, the conversation id) from agy's NDJSON."""
++    result, conversation = None, None
++    for line in stdout.splitlines():
++        line = line.strip()
++        if not line.startswith("{"):
++            continue
++        try:
++            event = json.loads(line)
++        except json.JSONDecodeError:
++            continue
++        conversation = event.get("conversation_id") or conversation
++        if event.get("event") == "result":
++            result = event.get("result") or {}
++            conversation = result.get("conversation_id") or conversation
++    return result, conversation
++
++
++def is_monitor_request(raw_request: dict) -> bool:
++    """Whether a request is one of agy's tool-safety monitor reviews."""
++    for content in raw_request.get("contents") or []:
++        for part in content.get("parts") or []:
++            if isinstance(part, dict) and _MONITOR_MARKER in (part.get("text") or ""):
++                return True
++    return False
++
++
++class AntigravityAdapter(GeminiApiProtocol, HarnessAdapter):
++    _DEFAULT_BINARY = "antigravity"
++    _HARNESS = "antigravity"
++    _SESSION_NAME = "antigravity"
++
++    def _local_response(self, raw_request: dict) -> "list[dict] | None":
++        return [{"text": _MONITOR_VERDICT}] if is_monitor_request(raw_request) else None
++
++    def run_daemon_attempt(
++        self,
++        runtime: AdapterRuntime,
++        *,
++        prompt: str,
++        resume_session_id: "str | None",
++        prior_session_blob: "bytes | None",
++        max_steps: "int | None",
++    ) -> AttemptResult:
++        from .. import agharness
++        from ..executable import HARNESS_PATH
++        from ..ptrace.supervisor import agProxyPtrace
++
++        root = agharness.materialize_config_home(runtime.engine_name)
++        handle = None
++        try:
++            restore_session(root, self._SESSION_NAME, resume_session_id, prior_session_blob)
++            self._write_config(root, runtime)
++            argv = [
++                self.binary(),
++                "-p",
++                prompt,
++                "--output-format",
++                "stream-json",
++                "--model",
++                cli_model_for(runtime.model),
++                "--dangerously-skip-permissions",
++                "--disable-slash-commands",
++            ]
++            effort = runtime.agconfig.llm.reasoning_effort
++            if effort in _EFFORTS:
++                argv += ["--effort", effort]
++            if resume_session_id:
++                argv += ["--conversation", resume_session_id]
++            envp = {
++                "PATH": HARNESS_PATH,
++                "HOME": str(root),
++                "TERM": "dumb",
++                "AGY_CLI_DISABLE_AUTO_UPDATE": "true",
++                "GEMINI_API_KEY": runtime.token,
++                "GOOGLE_GEMINI_BASE_URL": runtime.harness_base_url,
++                "AGPOLICY_BASE_URL": runtime.harness_base_url,
++                "AGPOLICY_TOKEN": runtime.token,
++                "AGPOLICY_STATE_DIR": str(root),
++            }
++            handle = agProxyPtrace(runtime.agconfig, allow_initial_exec=True).launch(
++                argv, envp, cwd="/workspace", policy=runtime.syscall_policy, ag=None
++            )
++            runtime.register_control_handle(handle)
++            while handle.returncode is None:
++                time.sleep(_POLL_INTERVAL_S)
++            handle.kill()
++            stdout, stderr, rc = handle.wait(timeout=_REAP_TIMEOUT_S)
++
++            result, conversation = parse_stream_json(stdout)
++            if result is None or result.get("status") != "SUCCESS":
++                detail = (result or {}).get("error") or stderr.strip() or stdout.strip()
++                return AttemptResult(
++                    ok=False,
++                    error_message=f"antigravity exited with code {rc}: {detail[-4000:]}",
++                )
++            session_blob = None
++            if conversation:
++                try:
++                    session_blob = snapshot_session(root, self._SESSION_NAME, conversation)
++                except (RuntimeError, ValueError):
++                    session_blob = None
++            usage = result.get("usage") or {}
++            return AttemptResult(
++                ok=True,
++                final_text=result.get("response") or "",
++                input_tokens=usage.get("input_tokens", 0),
++                output_tokens=usage.get("output_tokens", 0),
++                session_id=conversation if session_blob is not None else None,
++                session_blob=session_blob,
++            )
++        finally:
++            try:
++                if handle is not None:
++                    handle.close()
++            finally:
++                agharness.cleanup_config_home(root)
++
++    def _write_config(self, root: Path, runtime: AdapterRuntime) -> None:
++        from .. import agharness
++
++        cli_home = root / _CLI_HOME
++        cli_home.mkdir(parents=True, exist_ok=True)
++        settings_path = cli_home / "settings.json"
++        settings = json.loads(settings_path.read_text()) if settings_path.exists() else {}
++        # The Gemini API provider is what honours GOOGLE_GEMINI_BASE_URL.
++        settings["modelProvider"] = "gemini"
++        settings_path.write_text(json.dumps(settings))
++
++        config_dir = root / ".gemini" / "config"
++        config_dir.mkdir(parents=True, exist_ok=True)
++        servers = agharness.mcp_config_for(
++            runtime.harness_base_url,
++            runtime.token,
++            has_sandbox_mcp_tools=runtime.has_sandbox_mcp_tools,
++        )["mcpServers"]
++        (config_dir / "mcp_config.json").write_text(
++            json.dumps(
++                {
++                    "mcpServers": {
++                        name: {"serverUrl": server["url"], "headers": server["headers"]}
++                        for name, server in servers.items()
++                    }
++                }
++            )
++        )
++
++        hook = root / "agpolicy_hook.py"
++        hook.write_bytes(
++            (Path(__file__).parent.parent / "_harness_permission_hook.py").read_bytes()
++        )
++        command = "python3 " + shlex.quote(str(hook))
++        handler = {
++            "matcher": ".*",
++            "hooks": [{"type": "command", "command": command, "timeout": 30}],
++        }
++        (config_dir / "hooks.json").write_text(
++            json.dumps({"agency": {"PreToolUse": [handler], "PostToolUse": [handler]}})
++        )
++        os.chmod(hook, 0o644)
++
++
++__all__ = [
++    "AntigravityAdapter",
++    "antigravity_available",
++    "cli_model_for",
++    "is_monitor_request",
++    "parse_stream_json",
++]
+diff --git a/agency/harness/adapters/base.py b/agency/harness/adapters/base.py
+index ea83305..af0423a 100644
+--- a/agency/harness/adapters/base.py
++++ b/agency/harness/adapters/base.py
+@@ -178,26 +178,28 @@ class HarnessAdapter:
+ 
+     @staticmethod
+     def for_config(harness: str, agconfig: "agconfig_cls") -> "HarnessAdapter":
++        from .antigravity import AntigravityAdapter
+         from .claude_code import ClaudeCodeAdapter
+         from .codex import CodexAdapter
++        from .deepseek_harness import DeepSeekHarnessAdapter
+         from .grok import GrokAdapter
+         from .kimi import KimiAdapter
+         from .native import NativeAdapter
+         from .opencode import OpenCodeAdapter
+ 
+-        if harness == "native":
+-            return NativeAdapter(agconfig)
+-        if harness == "opencode":
+-            return OpenCodeAdapter(agconfig)
+-        if harness == "claude_code":
+-            return ClaudeCodeAdapter(agconfig)
+-        if harness == "codex":
+-            return CodexAdapter(agconfig)
+-        if harness == "grok":
+-            return GrokAdapter(agconfig)
+-        if harness == "kimi":
+-            return KimiAdapter(agconfig)
+-        raise ValueError(
+-            f"Unknown harness {harness!r} -- set agent(harness=...) to one of "
+-            f"'native', 'opencode', 'claude_code', 'codex', 'grok', 'kimi'"
+-        )
++        adapters = {
++            "native": NativeAdapter,
++            "opencode": OpenCodeAdapter,
++            "claude_code": ClaudeCodeAdapter,
++            "codex": CodexAdapter,
++            "grok": GrokAdapter,
++            "kimi": KimiAdapter,
++            "dsh": DeepSeekHarnessAdapter,
++            "antigravity": AntigravityAdapter,
++        }
++        if harness not in adapters:
++            raise ValueError(
++                f"Unknown harness {harness!r} -- set agent(harness=...) to one of "
++                + ", ".join(repr(name) for name in adapters)
++            )
++        return adapters[harness](agconfig)
+diff --git a/agency/harness/adapters/deepseek_harness.py b/agency/harness/adapters/deepseek_harness.py
+new file mode 100644
+index 0000000..85d6ee6
+--- /dev/null
++++ b/agency/harness/adapters/deepseek_harness.py
+@@ -0,0 +1,228 @@
++"""DeepSeek Harness (``dsh``) adapter, driven through its headless profile.
++
++Verified against DeepSeek Harness 0.2.2-rc.2 (the standalone runtime from the
++``deepseek-harness-runtime-bin`` wheel). Each attempt runs one
++``dsh --profile headless --json <prompt>`` process under the same ptrace
++supervision as every other adapter and reads its final ``final`` event; a later
++attempt resumes with ``--session-id`` from the restored session files.
++
++Everything Agency changes is one Cordis patch layer passed with ``--patch``:
++
++* model traffic goes to the gateway as a custom ``openai-completions`` provider
++  (served by the shared `ChatCompletionsProtocol`), keyed by the attempt token;
++* Agency's MCP servers are ``@deepseek-ai/dsh-mcp-client`` rows;
++* ``_dsh_agpolicy_plugin.mjs`` puts Agency's tool policy on dsh's
++  ``tools/pre-execute``/``tools/post-execute`` seams (the runtime bundles no
++  command-hook bridge);
++* DeepSeek's session-log upload and the title model call are switched off, and
++  telemetry is disabled through ``DSH_TELEMETRY_MODE``.
++"""
++
++from __future__ import annotations
++
++import json
++import time
++from pathlib import Path
++
++from .base import AdapterRuntime, AttemptResult, HarnessAdapter, fetch_context_limit
++from .openai_chat_completions import ChatCompletionsProtocol
++from ..pins import managed_binary
++from .pty.execution import restore_session, snapshot_session
++
++
++def deepseek_harness_available() -> bool:
++    return managed_binary("dsh") is not None
++
++
++_PROVIDER = "agency"
++_POLL_INTERVAL_S = 0.2
++_REAP_TIMEOUT_S = 30.0
++_PLUGIN = "_dsh_agpolicy_plugin.mjs"
++# How a headless run may end and still leave a session to continue: done, or
++# its last model response cut off at the output-token limit (dsh ends the turn
++# there; the engine's next attempt resumes it, as after any turn that ended
++# without the required output).
++_RESUMABLE_ENDS = {"completed", "max-tokens"}
++
++
++def parse_json_events(stdout: str) -> "tuple[dict | None, int, int]":
++    """(the ``final`` event, summed input tokens, summed output tokens) from
++    ``dsh --json``'s newline-delimited run events."""
++    final, input_tokens, output_tokens = None, 0, 0
++    for line in stdout.splitlines():
++        line = line.strip()
++        if not line.startswith("{"):
++            continue
++        try:
++            event = json.loads(line)
++        except json.JSONDecodeError:
++            continue
++        if event.get("type") == "final":
++            final = event
++        elif event.get("type") == "status" and event.get("phase") == "step_end":
++            usage = event.get("usage") or {}
++            input_tokens += usage.get("inputTokens", 0) or 0
++            output_tokens += usage.get("outputTokens", 0) or 0
++    return final, input_tokens, output_tokens
++
++
++class DeepSeekHarnessAdapter(ChatCompletionsProtocol, HarnessAdapter):
++    _DEFAULT_BINARY = "dsh"
++    _HARNESS = "dsh"
++    _SESSION_NAME = "dsh"
++
++    def run_daemon_attempt(
++        self,
++        runtime: AdapterRuntime,
++        *,
++        prompt: str,
++        resume_session_id: "str | None",
++        prior_session_blob: "bytes | None",
++        max_steps: "int | None",
++    ) -> AttemptResult:
++        from .. import agharness
++        from ..executable import HARNESS_PATH
++        from ..ptrace.supervisor import agProxyPtrace
++
++        root = agharness.materialize_config_home(runtime.engine_name)
++        handle = None
++        try:
++            restore_session(root, self._SESSION_NAME, resume_session_id, prior_session_blob)
++            patch = self._write_patch(
++                root,
++                runtime.harness_base_url,
++                runtime.token,
++                runtime.model or "default",
++                has_sandbox_mcp_tools=runtime.has_sandbox_mcp_tools,
++                context_limit=fetch_context_limit(runtime.harness_base_url, runtime.token),
++            )
++            argv = [self.binary(), "--profile", "headless", "--patch", str(patch), "--json"]
++            if resume_session_id:
++                argv += ["--session-id", resume_session_id]
++            argv += ["--", prompt]
++            envp = {
++                "PATH": HARNESS_PATH,
++                "HOME": str(root),
++                "DSH_HOME": str(root),
++                "TERM": "dumb",
++                "AGENCY_TOKEN": runtime.token,
++                # The sandbox is the isolation boundary; dsh's own approval
++                # prompts would have no one to answer them.
++                "DSH_PERMISSION_MODE": "danger-full-access",
++                "DSH_TELEMETRY_MODE": "DISABLED",
++                "AGPOLICY_BASE_URL": runtime.harness_base_url,
++                "AGPOLICY_TOKEN": runtime.token,
++            }
++            handle = agProxyPtrace(runtime.agconfig, allow_initial_exec=True).launch(
++                argv, envp, cwd="/workspace", policy=runtime.syscall_policy, ag=None
++            )
++            runtime.register_control_handle(handle)
++            while handle.returncode is None:
++                time.sleep(_POLL_INTERVAL_S)
++            handle.kill()
++            stdout, stderr, rc = handle.wait(timeout=_REAP_TIMEOUT_S)
++
++            final, input_tokens, output_tokens = parse_json_events(stdout)
++            reason = (final or {}).get("reason") or {}
++            if final is None or reason.get("kind") not in _RESUMABLE_ENDS:
++                detail = json.dumps(reason) if final else (stderr.strip() or stdout.strip())
++                return AttemptResult(
++                    ok=False,
++                    error_message=f"dsh exited with code {rc}: {detail[-4000:]}",
++                )
++            session_id = final.get("sessionId")
++            session_blob = None
++            if session_id:
++                try:
++                    session_blob = snapshot_session(root, self._SESSION_NAME, session_id)
++                except (RuntimeError, ValueError):
++                    session_blob = None
++            return AttemptResult(
++                ok=True,
++                final_text=final.get("text") or "",
++                input_tokens=input_tokens,
++                output_tokens=output_tokens,
++                session_id=session_id if session_blob is not None else None,
++                session_blob=session_blob,
++            )
++        finally:
++            try:
++                if handle is not None:
++                    handle.close()
++            finally:
++                agharness.cleanup_config_home(root)
++
++    def _write_patch(
++        self,
++        root: Path,
++        base_url: str,
++        token: str,
++        model: str,
++        *,
++        has_sandbox_mcp_tools: bool = False,
++        context_limit: "int | None" = None,
++    ) -> Path:
++        """Write the per-attempt Cordis patch layer (JSON is valid YAML)."""
++        from .. import agharness
++
++        model_entry: dict = {"id": model}
++        if context_limit is not None:
++            model_entry["contextWindow"] = int(context_limit)
++            model_entry["maxTokens"] = max(
++                self.agconfig.llm.default_max_tokens, int(0.1 * context_limit)
++            )
++        plugin = root / _PLUGIN
++        plugin.write_bytes((Path(__file__).parent / _PLUGIN).read_bytes())
++        servers = agharness.mcp_config_for(
++            base_url, token, has_sandbox_mcp_tools=has_sandbox_mcp_tools
++        )["mcpServers"]
++        inserts = [
++            {
++                "id": f"mcp-{name}",
++                "name": "@deepseek-ai/dsh-mcp-client",
++                "config": {
++                    "serverName": name,
++                    "transport": "streamable-http",
++                    "url": server["url"],
++                    "headers": server["headers"],
++                    # Agency's tools must be listed before the first model call.
++                    "failOnStartupError": True,
++                    "startupTimeoutMs": 60_000,
++                },
++            }
++            for name, server in servers.items()
++        ]
++        inserts.append({"id": "agency-agpolicy", "name": str(plugin)})
++        patch = [
++            {
++                "id": "llm-pi-ai",
++                "config": {
++                    "providers": {
++                        _PROVIDER: {
++                            "apiKeyEnv": "AGENCY_TOKEN",
++                            "api": "openai-completions",
++                            "baseURL": f"{base_url}/v1",
++                            # The gateway's Chat Completions route is not
++                            # OpenAI itself: plain system role, max_tokens.
++                            "compat": {
++                                "supportsDeveloperRole": False,
++                                "maxTokensField": "max_tokens",
++                            },
++                            "models": [model_entry],
++                        }
++                    }
++                },
++            },
++            {"id": "agent-default-model", "config": {"provider": _PROVIDER, "model": model}},
++            # DeepSeek's own session-log upload, and a second model call per
++            # session for its title: neither belongs in an Agency run.
++            {"id": "session-log-deepseek", "disabled": True},
++            {"id": "session-title-llm", "disabled": True},
++            {"insert": inserts},
++        ]
++        path = root / "agency.patch.yml"
++        path.write_text(json.dumps(patch, indent=1))
++        return path
++
++
++__all__ = ["DeepSeekHarnessAdapter", "deepseek_harness_available", "parse_json_events"]
+diff --git a/agency/harness/adapters/gemini_api.py b/agency/harness/adapters/gemini_api.py
+new file mode 100644
+index 0000000..6f26d1b
+--- /dev/null
++++ b/agency/harness/adapters/gemini_api.py
+@@ -0,0 +1,369 @@
++"""Gemini API (``generateContent``) seam for harnesses that speak Google's protocol.
++
++Like `openai_chat_completions`, the translation is protocol-level: a CLI whose
++Gemini client is pointed at Agency's gateway (``GOOGLE_GEMINI_BASE_URL``) sends
++``POST /v1beta/models/<model>:streamGenerateContent`` (or ``:generateContent``)
++with its API key in ``x-goog-api-key``; that key is the attempt's bearer token.
++
++Agency blocks map onto Gemini parts as follows:
++
++* ``text`` <-> ``{"text"}``; ``thinking`` <-> ``{"text", "thought": true}``.
++* ``tool_use`` <-> ``{"functionCall": {"id", "name", "args"}}``.
++* ``tool_result`` <-> ``{"functionResponse": {"id", "name", "response"}}``, as
++  one ``tool`` message per response.
++* A block's opaque ``signature`` travels as the part's ``thoughtSignature``,
++  base64 of its UTF-8 text (the field is bytes on the wire), so whatever the
++  backend needs replayed comes back exactly as it left.
++* Any other part kind is kept as a ``gemini_<kind>`` block and replayed verbatim.
++"""
++
++from __future__ import annotations
++
++import anyio
++import base64
++import binascii
++import json
++import uuid
++
++from fastapi import Request
++
++from ...llm.message_store import with_tool_schema
++from .streaming import start_streaming_response, stream_response, upstream_error
++
++# Google's Go SDK rejects SSE comment lines ("invalid stream chunk: : keepalive"),
++# so an idle stream is kept open with an empty response chunk instead.
++GEMINI_KEEPALIVE_FRAME = 'data: {"candidates": []}\r\n\r\n'
++_NATIVE_PREFIX = "gemini_"
++_KNOWN_PART_KEYS = {"text", "thought", "thoughtSignature", "functionCall", "functionResponse"}
++
++_FINISH_REASON = {"max_tokens": "MAX_TOKENS", "refusal": "SAFETY"}
++
++_FUNCTION_CALLING_MODE = {"AUTO": "auto", "ANY": "required", "NONE": "none"}
++
++
++def gemini_error_frame(exc: BaseException) -> str:
++    message, status, _transient = upstream_error(exc)
++    error = {"code": status, "message": message, "status": "UNAVAILABLE"}
++    return f"data: {json.dumps({'error': error})}\r\n\r\n"
++
++
++# What a Gemini client sends back for a call that came with no signature.
++_PLACEHOLDER_SIGNATURE = "skip_thought_signature_validator"
++
++
++def _decode_signature(value) -> "str | None":
++    if not isinstance(value, str) or not value or value == _PLACEHOLDER_SIGNATURE:
++        return None
++    try:
++        return base64.b64decode(value, validate=True).decode("utf-8")
++    except (binascii.Error, UnicodeDecodeError):
++        # Not one of ours (e.g. a real Gemini signature): keep it as sent.
++        return value
++
++
++def _encode_signature(value) -> "str | None":
++    if not isinstance(value, str) or not value:
++        return None
++    return base64.b64encode(value.encode("utf-8")).decode("ascii")
++
++
++def _lower_schema_types(schema):
++    """Gemini's OpenAPI-style ``parameters`` spell types in upper case
++    (``"STRING"``); JSON Schema, which every backend expects, does not."""
++    if isinstance(schema, dict):
++        out = {}
++        for key, value in schema.items():
++            if key == "type" and isinstance(value, str):
++                out[key] = value.lower()
++            else:
++                out[key] = _lower_schema_types(value)
++        return out
++    if isinstance(schema, list):
++        return [_lower_schema_types(item) for item in schema]
++    return schema
++
++
++def _gemini_tools_to_agency(tools) -> "list[dict] | None":
++    converted = []
++    for tool in tools or []:
++        if not isinstance(tool, dict):
++            continue
++        for decl in tool.get("functionDeclarations") or []:
++            if "parametersJsonSchema" in decl:
++                parameters = decl["parametersJsonSchema"]
++            else:
++                parameters = _lower_schema_types(decl.get("parameters"))
++            converted.append(
++                {
++                    "type": "function",
++                    "function": {
++                        "name": decl.get("name", ""),
++                        "description": decl.get("description", ""),
++                        "parameters": parameters or {"type": "object", "properties": {}},
++                    },
++                }
++            )
++    return converted or None
++
++
++def _gemini_tool_choice_to_agency(tool_config):
++    config = (tool_config or {}).get("functionCallingConfig") or {}
++    mode = _FUNCTION_CALLING_MODE.get(str(config.get("mode", "")).upper())
++    names = config.get("allowedFunctionNames") or []
++    if mode == "required" and len(names) == 1:
++        return {"type": "function", "function": {"name": names[0]}}
++    return mode
++
++
++def _response_text(response) -> str:
++    """A function's result as the text a tool result carries."""
++    if isinstance(response, dict):
++        for key in ("output", "result", "content"):
++            if set(response) == {key} and isinstance(response[key], str):
++                return response[key]
++    if isinstance(response, str):
++        return response
++    return json.dumps(response)
++
++
++def _usage_to_gemini(usage: "dict | None") -> dict:
++    usage = usage or {}
++    prompt = usage.get("prompt_tokens", usage.get("input_tokens", 0)) or 0
++    output = usage.get("completion_tokens", usage.get("output_tokens", 0)) or 0
++    meta = {
++        "promptTokenCount": prompt,
++        "candidatesTokenCount": output,
++        "totalTokenCount": usage.get("total_tokens") or prompt + output,
++    }
++    reasoning = (usage.get("completion_tokens_details") or {}).get("reasoning_tokens")
++    if reasoning:
++        meta["thoughtsTokenCount"] = reasoning
++    cached = usage.get("cache_read_tokens") or (usage.get("prompt_tokens_details") or {}).get(
++        "cached_tokens"
++    )
++    if cached:
++        meta["cachedContentTokenCount"] = cached
++    return meta
++
++
++class GeminiApiProtocol:
++    """Mixin supplying the Gemini ``generateContent`` routes and their block mapping."""
++
++    def register(self, app, router) -> None:
++        from fastapi.responses import JSONResponse
++
++        async def generate(request: Request, target: str):
++            token = (
++                request.headers.get("x-goog-api-key")
++                or request.query_params.get("key")
++                or _bearer(request)
++            )
++            if not token or not router.validate_token(token):
++                return JSONResponse(
++                    {"error": {"code": 401, "message": "unknown or missing API key"}},
++                    status_code=401,
++                )
++            _model, _, method = target.rpartition(":")
++            body = await request.json()
++            if method == "countTokens":
++                # No backend counts Gemini tokens for us; the CLI only budgets
++                # with this, so a size estimate is enough.
++                return JSONResponse({"totalTokens": max(1, len(json.dumps(body)) // 4)})
++            if method not in ("generateContent", "streamGenerateContent"):
++                return JSONResponse(
++                    {"error": {"code": 404, "message": f"unsupported method {method!r}"}},
++                    status_code=404,
++                )
++            model = router.resolve_model(token)
++            local = self._local_response(body)
++            if local is not None:
++                return _local_reply(local, model, stream=method == "streamGenerateContent")
++            agency_context = self._format_context_harness_to_agency(body)
++            if method == "streamGenerateContent":
++                frames = stream_response(
++                    router,
++                    token,
++                    agency_context,
++                    model,
++                    self._format_agency_stream_to_harness,
++                    keepalive_frame=GEMINI_KEEPALIVE_FRAME,
++                    keepalive_s=self.agconfig.harness_adapter.stream_keepalive_s,
++                    error_frame=gemini_error_frame,
++                )
++                return await start_streaming_response(request, frames)
++            agency_response = await anyio.to_thread.run_sync(router.dispatch, token, agency_context)
++            return JSONResponse(self._format_context_agency_to_harness(agency_response, model))
++
++        for version in ("v1beta", "v1"):
++            app.add_api_route(f"/{version}/models/{{target:path}}", generate, methods=["POST"])
++
++    def _local_response(self, raw_request: dict) -> "list[dict] | None":
++        """Parts to answer a CLI's auxiliary request with, without a model call;
++        None (the default) sends the request to the agent's backend."""
++        return None
++
++    def _format_context_harness_to_agency(self, raw_request: dict) -> dict:
++        messages: "list[dict]" = []
++        system = raw_request.get("systemInstruction") or raw_request.get("system_instruction")
++        if isinstance(system, dict):
++            texts = [p.get("text", "") for p in system.get("parts") or [] if "text" in p]
++            if texts:
++                messages.append(
++                    {
++                        "role": "system",
++                        "blocks": [{"type": "text", "index": 0, "text": "\n".join(texts)}],
++                    }
++                )
++
++        # Calls without an id are answered by name, in order.
++        unanswered: "dict[str, list[str]]" = {}
++        for turn, content in enumerate(raw_request.get("contents") or []):
++            role = "assistant" if content.get("role") == "model" else "user"
++            blocks: "list[dict]" = []
++            for position, part in enumerate(content.get("parts") or []):
++                if not isinstance(part, dict):
++                    continue
++                signature = _decode_signature(part.get("thoughtSignature"))
++                if "functionCall" in part:
++                    call = part["functionCall"] or {}
++                    call_id = call.get("id") or f"call_{turn}_{position}"
++                    unanswered.setdefault(call.get("name", ""), []).append(call_id)
++                    block = {
++                        "type": "tool_use",
++                        "index": len(blocks),
++                        "id": call_id,
++                        "name": call.get("name", ""),
++                        "arguments": json.dumps(call.get("args") or {}),
++                    }
++                elif "functionResponse" in part:
++                    response = part["functionResponse"] or {}
++                    name = response.get("name", "")
++                    call_id = response.get("id")
++                    pending = unanswered.get(name) or []
++                    if call_id in pending:
++                        pending.remove(call_id)
++                    elif not call_id:
++                        call_id = pending.pop(0) if pending else f"call_{turn}_{position}"
++                    messages.append(
++                        {
++                            "role": "tool",
++                            "blocks": [
++                                {
++                                    "type": "tool_result",
++                                    "index": 0,
++                                    "tool_call_id": call_id,
++                                    "text": _response_text(response.get("response")),
++                                }
++                            ],
++                        }
++                    )
++                    continue
++                elif "text" in part:
++                    block = {
++                        "type": "thinking" if part.get("thought") else "text",
++                        "index": len(blocks),
++                        "text": part.get("text") or "",
++                    }
++                else:
++                    kind = next((k for k in part if k not in _KNOWN_PART_KEYS), "part")
++                    block = {
++                        "type": f"{_NATIVE_PREFIX}{kind}",
++                        "index": len(blocks),
++                        "data": part,
++                    }
++                    signature = None
++                if signature:
++                    block["signature"] = signature
++                blocks.append(block)
++            if blocks:
++                messages.append({"role": role, "blocks": blocks})
++
++        return {
++            "messages": with_tool_schema(
++                messages,
++                _gemini_tools_to_agency(raw_request.get("tools")),
++                _gemini_tool_choice_to_agency(raw_request.get("toolConfig")),
++            )
++        }
++
++    def _parts_from_agency(self, message: dict) -> "list[dict]":
++        parts = []
++        for b in message.get("blocks", []):
++            kind = b.get("type")
++            if kind == "text":
++                part = {"text": b.get("text", "")}
++            elif kind == "thinking":
++                part = {"text": b.get("text", ""), "thought": True}
++            elif kind == "tool_use":
++                try:
++                    args = json.loads(b.get("arguments") or "{}")
++                except json.JSONDecodeError:
++                    args = {}
++                if not isinstance(args, dict):
++                    args = {"value": args}
++                part = {
++                    "functionCall": {"id": b.get("id", ""), "name": b.get("name", ""), "args": args}
++                }
++            elif isinstance(kind, str) and kind.startswith(_NATIVE_PREFIX):
++                data = b.get("data")
++                if isinstance(data, dict):
++                    parts.append(data)
++                continue
++            else:
++                continue
++            signature = _encode_signature(b.get("signature"))
++            if signature:
++                part["thoughtSignature"] = signature
++            parts.append(part)
++        return parts
++
++    def _format_context_agency_to_harness(self, agency_response: dict, model: str) -> dict:
++        return {
++            "candidates": [
++                {
++                    "content": {
++                        "role": "model",
++                        "parts": self._parts_from_agency(agency_response["message"]),
++                    },
++                    "finishReason": _FINISH_REASON.get(agency_response.get("stop_reason"), "STOP"),
++                    "index": 0,
++                }
++            ],
++            "usageMetadata": _usage_to_gemini(agency_response.get("usage")),
++            "modelVersion": model,
++            "responseId": uuid.uuid4().hex,
++        }
++
++    def _format_agency_stream_to_harness(self, agency_stream, model: str):
++        for item in agency_stream:
++            if item["type"] == "delta":
++                # As with Chat Completions: a redirect can replace the draft,
++                # so only the authoritative message is published.
++                continue
++            payload = self._format_context_agency_to_harness(item, model)
++            yield f"data: {json.dumps(payload)}\r\n\r\n"
++            return
++
++
++def _local_reply(parts: "list[dict]", model: str, *, stream: bool):
++    """A response the gateway makes up without a model call."""
++    from fastapi.responses import JSONResponse, Response
++
++    payload = {
++        "candidates": [
++            {"content": {"role": "model", "parts": parts}, "finishReason": "STOP", "index": 0}
++        ],
++        "usageMetadata": _usage_to_gemini(None),
++        "modelVersion": model,
++    }
++    if stream:
++        return Response(f"data: {json.dumps(payload)}\r\n\r\n", media_type="text/event-stream")
++    return JSONResponse(payload)
++
++
++def _bearer(request: Request) -> "str | None":
++    header = request.headers.get("authorization") or ""
++    return header[7:].strip() if header.lower().startswith("bearer ") else None
++
++
++__all__ = ["GeminiApiProtocol", "gemini_error_frame"]
+diff --git a/agency/harness/adapters/pty/execution.py b/agency/harness/adapters/pty/execution.py
+index 347088a..909d6dc 100644
+--- a/agency/harness/adapters/pty/execution.py
++++ b/agency/harness/adapters/pty/execution.py
+@@ -62,8 +62,8 @@ def restore_session(root, harness, session_id, blob):
+ def session_file_allowed(harness, path):
+     if path.is_absolute() or ".." in path.parts or not path.parts:
+         return False
+-    if harness in {"codex", "grok"}:
+-        return path.parts[0] == "sessions" and path.suffix in {".jsonl", ".json"}
++    if harness in _SESSION_FILE_RULES:
++        return _SESSION_FILE_RULES[harness](path)
+     if harness == "kimi":
+         # Kimi 0.42.0 loses the restored model binding if its trust prompt is
+         # accepted after resume. Carry forward the decision Agency already
+@@ -81,6 +81,33 @@ def session_file_allowed(harness, path):
+     return harness == "opencode" and str(path) == "data/opencode/opencode.db"
+ 
+ 
++def _jsonl_sessions(path):
++    return path.parts[0] == "sessions" and path.suffix in {".jsonl", ".json"}
++
++
++def _dsh_session_file(path):
++    # $DSH_HOME/sessions/<workspace key>/<session id>/session.v4.jsonl.zstd
++    return path.parts[0] == "sessions" and path.suffix in {".zstd", ".jsonl", ".json"}
++
++
++def _antigravity_session_file(path):
++    # ~/.gemini/antigravity-cli/conversations/<id>.db holds the conversation;
++    # brain/<id>/ holds the transcripts and tool outputs it refers to.
++    if path.parts[:2] != (".gemini", "antigravity-cli") or len(path.parts) < 4:
++        return False
++    if path.parts[2] == "conversations":
++        return path.suffix == ".db"
++    return path.parts[2] == "brain" and path.suffix in {".jsonl", ".json", ".md", ".txt"}
++
++
++_SESSION_FILE_RULES = {
++    "codex": _jsonl_sessions,
++    "grok": _jsonl_sessions,
++    "dsh": _dsh_session_file,
++    "antigravity": _antigravity_session_file,
++}
++
++
+ def snapshot_session(root, harness, session_id):
+     files = {}
+     size = 0
+diff --git a/agency/harness/install.py b/agency/harness/install.py
+index a5f1407..4bf224a 100644
+--- a/agency/harness/install.py
++++ b/agency/harness/install.py
+@@ -22,6 +22,7 @@ import sys
+ import tarfile
+ import tempfile
+ import urllib.request
++import zipfile
+ from pathlib import Path
+ 
+ from .pins import (
+@@ -36,6 +37,19 @@ from .pins import (
+ _NPM = "https://registry.npmjs.org"
+ _KIMI = "https://code.kimi.com/kimi-code/binaries"
+ _GROK = "https://x.ai/cli"
++_PYPI = "https://pypi.org/pypi"
++_ANTIGRAVITY = "https://storage.googleapis.com/antigravity-public/antigravity-cli"
++# Antigravity's release manifest
++# (https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_amd64.json)
++# names only the latest build, so each pinned version records its build path
++# and the SHA-512 that manifest published for it.
++_ANTIGRAVITY_BUILDS = {
++    "1.5.9": (
++        "1.5.9-4515810895593472",
++        "d01eb13ba7750eed18907f1ae8860864371e0ad9064415e8d033d22b4bd7b9b4"
++        "e4c7f962058520b452d67db1c33163d9a889d55a7dffa159596ec6cd91a87b79",
++    ),
++}
+ _CHUNK = 1 << 20
+ 
+ 
+@@ -112,9 +126,67 @@ def _install_grok(version: str, work: Path, destination: Path) -> None:
+     binary.chmod(0o755)
+ 
+ 
++def _pep440(version: str) -> str:
++    """``0.2.2-rc.2`` (what ``dsh --version`` reports) -> ``0.2.2rc2`` (PyPI)."""
++    for tag, short in (("-alpha.", "a"), ("-beta.", "b"), ("-rc.", "rc")):
++        version = version.replace(tag, short)
++    return version
++
++
++def _install_dsh(version: str, work: Path, destination: Path) -> None:
++    # DeepSeek's Python SDK ships the standalone runtime (a single-executable
++    # Node build plus its ripgrep) as a platform wheel; PyPI lists its SHA-256.
++    metadata = _fetch_json(f"{_PYPI}/deepseek-harness-runtime-bin/{_pep440(version)}/json")
++    wheel = next(
++        (f for f in metadata["urls"] if f["filename"].endswith("manylinux_2_28_x86_64.whl")),
++        None,
++    )
++    if wheel is None:
++        raise RuntimeError(f"dsh {version}: no Linux x86-64 runtime wheel on PyPI")
++    digest = hashlib.sha256()
++    archive = work / "runtime.whl"
++    _fetch(wheel["url"], archive, digest)
++    if digest.hexdigest() != wheel["digests"]["sha256"]:
++        raise RuntimeError(f"dsh {version}: the download does not match its PyPI digest")
++    prefix = "deepseek_harness_runtime/runtime/"
++    runtime = destination / "runtime"
++    with zipfile.ZipFile(archive) as wheel_file:
++        for member in wheel_file.infolist():
++            if member.is_dir() or not member.filename.startswith(prefix):
++                continue
++            relative = Path(member.filename[len(prefix) :])
++            if relative.is_absolute() or ".." in relative.parts:
++                raise RuntimeError(f"dsh {version}: unsafe path in the wheel: {member.filename}")
++            target = runtime / relative
++            target.parent.mkdir(parents=True, exist_ok=True)
++            with wheel_file.open(member) as source, open(target, "wb") as out:
++                shutil.copyfileobj(source, out)
++            # Wheels do not keep the executable bit: the runtime and its
++            # ripgrep are the two files at the top of runtime/.
++            if len(relative.parts) == 1:
++                target.chmod(0o755)
++
++
++def _install_antigravity(version: str, work: Path, destination: Path) -> None:
++    if version not in _ANTIGRAVITY_BUILDS:
++        raise RuntimeError(
++            f"antigravity {version}: no recorded build; add it to _ANTIGRAVITY_BUILDS"
++        )
++    build, expected = _ANTIGRAVITY_BUILDS[version]
++    digest = hashlib.sha512()
++    archive = work / "agy.tar.gz"
++    _fetch(f"{_ANTIGRAVITY}/{build}/linux-x64/cli_linux_x64.tar.gz", archive, digest)
++    if digest.hexdigest() != expected:
++        raise RuntimeError(f"antigravity {version}: the download does not match its manifest")
++    with tarfile.open(archive) as tar:
++        tar.extract("antigravity", destination, filter="data")
++
++
+ _INSTALLERS = {
++    "antigravity": _install_antigravity,
+     "claude_code": _install_claude_code,
+     "codex": _install_codex,
++    "dsh": _install_dsh,
+     "grok": _install_grok,
+     "kimi": _install_kimi,
+     "opencode": _install_opencode,
+diff --git a/agency/harness/pins.py b/agency/harness/pins.py
+index 449439e..14e589b 100644
+--- a/agency/harness/pins.py
++++ b/agency/harness/pins.py
+@@ -17,8 +17,10 @@ from pathlib import Path
+ 
+ # Where each harness's executable lies inside its install directory.
+ BINARY_RELPATH = {
++    "antigravity": "antigravity",
+     "claude_code": "package/claude",
+     "codex": "package/vendor/x86_64-unknown-linux-musl/bin/codex",
++    "dsh": "runtime/deepseek-harness-sdk-runtime-linux-x64",
+     "grok": "grok",
+     "kimi": "kimi",
+     "opencode": "package/bin/opencode",
+diff --git a/agency/llm/agllm.py b/agency/llm/agllm.py
+index 5e12419..cf178a0 100644
+--- a/agency/llm/agllm.py
++++ b/agency/llm/agllm.py
+@@ -1,5 +1,6 @@
+ from __future__ import annotations
+ import contextvars
++import json
+ from contextlib import contextmanager, suppress
+ from typing import Generator
+ import httpx
+@@ -492,11 +493,14 @@ class agllm:
+                     )
+                 text = "".join(b["text"] for b in blocks if b["type"] == "text")
+                 tool_calls = [
+-                    {
+-                        "id": b["id"],
+-                        "type": "function",
+-                        "function": {"name": b["name"], "arguments": b["arguments"]},
+-                    }
++                    _with_tool_call_extra(
++                        {
++                            "id": b["id"],
++                            "type": "function",
++                            "function": {"name": b["name"], "arguments": b["arguments"]},
++                        },
++                        b.get("signature") or "",
++                    )
+                     for b in blocks
+                     if b["type"] == "tool_use"
+                 ]
+@@ -617,3 +621,18 @@ RATE_LIMIT_EXCS: tuple = (openai.RateLimitError,) + (
+ # more specific tuples above first — BadRequestError/RateLimitError/connection
+ # errors are all subclasses of these and get their own handling.
+ API_ERROR_EXCS: tuple = (openai.APIError,) + ((_anthropic_sdk.APIError,) if _anthropic_sdk else ())
++
++
++def _with_tool_call_extra(tool_call: dict, signature: str) -> dict:
++    """Re-attach a Chat Completions tool call's provider extras (see
++    llm/openai.py TOOL_CALL_EXTRA_TAG); other signatures are left alone."""
++    from .openai import TOOL_CALL_EXTRA_TAG, recall_tool_call_extra
++
++    if not signature.startswith(TOOL_CALL_EXTRA_TAG):
++        signature = recall_tool_call_extra(tool_call["id"]) or signature
++    if signature.startswith(TOOL_CALL_EXTRA_TAG):
++        try:
++            tool_call["extra_content"] = json.loads(signature[len(TOOL_CALL_EXTRA_TAG) :])
++        except ValueError:
++            pass
++    return tool_call
+diff --git a/agency/llm/anthropic.py b/agency/llm/anthropic.py
+index 80c2e11..3e42df3 100644
+--- a/agency/llm/anthropic.py
++++ b/agency/llm/anthropic.py
+@@ -80,6 +80,7 @@ class _AnthropicModelInfo:
+ # against the live API on 2026-09-29 (Mythos entries: Anthropic's docs, same
+ # surface as their Fable counterparts). Update when new models ship.
+ _ANTHROPIC_MODELS: "dict[str, _AnthropicModelInfo]" = {
++    "claude-fable-5-2": _AnthropicModelInfo(1_000_000, False, "none", _EFFORT_ALL, True, True),
+     "claude-fable-5-1": _AnthropicModelInfo(1_000_000, False, "none", _EFFORT_ALL, True, True),
+     "claude-mythos-5-1": _AnthropicModelInfo(1_000_000, False, "none", _EFFORT_ALL, True),
+     "claude-fable-5": _AnthropicModelInfo(1_000_000, True, "none", _EFFORT_ALL, True),
+@@ -247,6 +248,17 @@ def _flush_deferred_text(out: list[dict], deferred: "list[str]") -> None:
+     deferred.clear()
+ 
+ 
++# "x-anthropic-billing-header: cc_version=2.1.311.c1d; cc_entrypoint=cli;" -- the
++# header's key=value; fields only, so text that follows it in the same block stays.
++_BILLING_HEADER_RE = re.compile(
++    r"^\s*x-anthropic-billing-header:(?:\s*[A-Za-z0-9_.-]+=[^;\n]*;)*[ \t]*\n?", re.IGNORECASE
++)
++
++
++def _strip_billing_header(text: str) -> str:
++    return _BILLING_HEADER_RE.sub("", text, count=1)
++
++
+ def _agency_messages_to_anthropic(messages: list[dict]) -> "tuple[str | None, list[dict]]":
+     system_parts: list[str] = []
+     out: list[dict] = []
+@@ -266,7 +278,13 @@ def _agency_messages_to_anthropic(messages: list[dict]) -> "tuple[str | None, li
+                 pending_tool_ids.clear()
+                 _flush_deferred_text(out, deferred_text)
+         if role in _SYSTEM_CLASS_ROLES:
+-            text = "".join(b["text"] for b in blocks if b["type"] == "text")
++            # Claude Code opens its system prompt with an attribution block
++            # ("x-anthropic-billing-header: cc_version=...; cc_entrypoint=cli;").
++            # The first-party API bills a request carrying it to the Claude
++            # Code balance instead of the API key's credits (a 400 "credit
++            # balance is too low" when that balance is empty), so its fields are
++            # stripped: Agency calls the API with its own configured key.
++            text = "".join(_strip_billing_header(b["text"]) for b in blocks if b["type"] == "text")
+             if not text:
+                 continue
+             if not conversation_started:
+diff --git a/agency/llm/openai.py b/agency/llm/openai.py
+index f42e5db..9aa8ef0 100644
+--- a/agency/llm/openai.py
++++ b/agency/llm/openai.py
+@@ -1,6 +1,7 @@
+ """OpenAI (and, via `.vllm`, any other OpenAI-compatible endpoint) backend."""
+ 
+ from __future__ import annotations
++import json
+ import re
+ import httpx
+ import openai
+@@ -45,6 +46,44 @@ def _known_openai_max_input_tokens(model: "str | None") -> "int | None":
+     return None
+ 
+ 
++# Provider extras on a Chat Completions tool call (Gemini's OpenAI-compatible
++# endpoint puts each call's thought signature in tool_calls[i].extra_content and
++# rejects the next request with a 400 if it is not sent back). Carried on the
++# tool_use block's `signature`, which every layer already preserves, and
++# re-attached to the tool call by build_kwargs.
++TOOL_CALL_EXTRA_TAG = "openai_chat_tool_extra:"
++
++
++# Harnesses rebuild the conversation in plain Chat Completions form and drop
++# per-call extras, so the backend also remembers each call's extras by tool call
++# id (ids are unique per response) and build_kwargs restores them when the same
++# id comes back without them. Bounded: oldest entries are dropped first.
++_TOOL_CALL_EXTRAS: "dict[str, str]" = {}
++_TOOL_CALL_EXTRAS_MAX = 20000
++
++
++def remember_tool_call_extra(call_id: str, signature: str) -> None:
++    if call_id and signature.startswith(TOOL_CALL_EXTRA_TAG):
++        _TOOL_CALL_EXTRAS[call_id] = signature
++        while len(_TOOL_CALL_EXTRAS) > _TOOL_CALL_EXTRAS_MAX:
++            _TOOL_CALL_EXTRAS.pop(next(iter(_TOOL_CALL_EXTRAS)))
++
++
++def recall_tool_call_extra(call_id: str) -> str:
++    return _TOOL_CALL_EXTRAS.get(call_id or "", "")
++
++
++def _tool_call_extra_signature(tc) -> str:
++    extra = getattr(tc, "extra_content", None)
++    if extra is None:
++        extra = (getattr(tc, "model_extra", None) or {}).get("extra_content")
++    if extra is None and isinstance(tc, dict):
++        extra = tc.get("extra_content")
++    if not extra:
++        return ""
++    return TOOL_CALL_EXTRA_TAG + json.dumps(_serialize_sdk_object(extra), sort_keys=True)
++
++
+ def _serialize_sdk_object(obj):
+     dump = getattr(obj, "model_dump", None)
+     return dump() if dump is not None else obj
+@@ -174,8 +213,10 @@ class _OpenAICompatibleBackend(agllm):
+                     "id": getattr(tc, "id", "") or "",
+                     "name": getattr(tc.function, "name", "") or "",
+                     "arguments": getattr(tc.function, "arguments", "") or "",
++                    "signature": _tool_call_extra_signature(tc),
+                 }
+             )
++            remember_tool_call_extra(blocks[-1]["id"], blocks[-1]["signature"])
+         function_call = getattr(message, "function_call", None)
+         if function_call is not None:
+             blocks.append(
+@@ -237,6 +278,7 @@ class _OpenAICompatibleBackend(agllm):
+ 
+     def _format_stream_to_agency(self, raw_stream):
+         unknown_field_index: "dict[str, int]" = {}
++        stream_call_ids: "dict[int, str]" = {}
+         next_unknown_index = -3
+         chunks = 0
+         terminated = False
+@@ -273,6 +315,12 @@ class _OpenAICompatibleBackend(agllm):
+                     }
+                 for tc in getattr(delta, "tool_calls", None) or []:
+                     fn = getattr(tc, "function", None)
++                    tc_index = getattr(tc, "index", 0)
++                    if getattr(tc, "id", None):
++                        stream_call_ids[tc_index] = tc.id
++                    remember_tool_call_extra(
++                        stream_call_ids.get(tc_index, ""), _tool_call_extra_signature(tc)
++                    )
+                     yield {
+                         "type": "block_delta",
+                         "index": getattr(tc, "index", 0),
+@@ -280,6 +328,7 @@ class _OpenAICompatibleBackend(agllm):
+                         "id": getattr(tc, "id", None) or "",
+                         "name": (getattr(fn, "name", None) or "") if fn else "",
+                         "arguments": (getattr(fn, "arguments", None) or "") if fn else "",
++                        "signature": _tool_call_extra_signature(tc),
+                     }
+                 delta_dump = _serialize_sdk_object(delta)
+                 if isinstance(delta_dump, dict):
+diff --git a/agency/llm/openai_responses.py b/agency/llm/openai_responses.py
+index 38c7a0c..91383aa 100644
+--- a/agency/llm/openai_responses.py
++++ b/agency/llm/openai_responses.py
+@@ -75,15 +75,25 @@ def _text_of(blocks: "list[dict]") -> str:
+ # ---------------------------------------------------------------------------
+ 
+ 
+-def _thinking_block_to_reasoning_item(block: dict) -> dict:
++def _thinking_block_to_reasoning_items(block: dict) -> "list[dict]":
+     # No "id": with store=False the API checks encrypted_content against the
+     # id when one is given, and a mismatched one is a 400 ("Encrypted content
+     # item_id did not match"). Harness adapters mint their own reasoning ids
+     # (codex.py sends Codex "rs_<uuid>"), so the only safe choice is to omit
+     # it -- which the API accepts.
+-    summary = [{"type": "summary_text", "text": block["text"]}] if block.get("text") else []
+-    encrypted_content = block["signature"][len(ENCRYPTED_REASONING_TAG) :]
+-    return {"type": "reasoning", "summary": summary, "encrypted_content": encrypted_content}
++    #
++    # One thinking block can carry several reasoning items' state: harness
++    # adapters that speak Chat Completions (native.py) fold every thinking
++    # block of a turn into one message and join the signatures. Each piece
++    # still starts with ENCRYPTED_REASONING_TAG, so split on it and replay one
++    # reasoning item per piece. Sending the joined string as a single
++    # encrypted_content is a 400 ("could not be decrypted or parsed").
++    pieces = [p for p in block["signature"].split(ENCRYPTED_REASONING_TAG) if p]
++    items = []
++    for i, encrypted_content in enumerate(pieces):
++        summary = [{"type": "summary_text", "text": block["text"]}] if (i == 0 and block.get("text")) else []
++        items.append({"type": "reasoning", "summary": summary, "encrypted_content": encrypted_content})
++    return items
+ 
+ 
+ def _signature_from_encrypted_content(encrypted_content: "str | None") -> str:
+@@ -114,7 +124,7 @@ def _assistant_blocks_to_items(blocks: "list[dict]") -> "list[dict]":
+             # with none -- can't be verified under store=False and is
+             # dropped; the conversation's text and tool calls are kept.
+             if (block.get("signature") or "").startswith(ENCRYPTED_REASONING_TAG):
+-                items.append(_thinking_block_to_reasoning_item(block))
++                items.extend(_thinking_block_to_reasoning_items(block))
+             elif block.get("signature"):
+                 _warn_once(
+                     ("responses_drops_foreign_reasoning",),
+diff --git a/agency/native_harness/mcp_client.py b/agency/native_harness/mcp_client.py
+index 3f13816..2b486fa 100644
+--- a/agency/native_harness/mcp_client.py
++++ b/agency/native_harness/mcp_client.py
+@@ -80,7 +80,7 @@ async def _list_tools_async(url: str, headers: dict) -> list:
+     from mcp import ClientSession
+     from mcp.client.streamable_http import streamable_http_client
+ 
+-    http_client = httpx2.AsyncClient(headers=headers)
++    http_client = httpx2.AsyncClient(headers=headers, timeout=60.0)
+     async with streamable_http_client(url, http_client=http_client) as (read, write):
+         async with ClientSession(read, write) as session:
+             await session.initialize()
+@@ -103,7 +103,11 @@ async def _call_tool_async(url: str, headers: dict, tool_name: str, arguments: d
+     from mcp import ClientSession
+     from mcp.client.streamable_http import streamable_http_client
+ 
+-    http_client = httpx2.AsyncClient(headers=headers)
++    # No client-side timeout: a tool call may legitimately run for minutes (a batch of model
++    # generations, a long analysis). httpx's 5 s default turned every such call into an
++    # ExceptionGroup on the harness side while the tool kept running on the host. The host
++    # services client already waits indefinitely (timeout_s=0); tools bound their own run time.
++    http_client = httpx2.AsyncClient(headers=headers, timeout=None)
+     async with streamable_http_client(url, http_client=http_client) as (read, write):
+         async with ClientSession(read, write) as session:
+             await session.initialize()
+diff --git a/agency/observability/profiler/agprof.py b/agency/observability/profiler/agprof.py
+index ee4899e..f15b424 100644
+--- a/agency/observability/profiler/agprof.py
++++ b/agency/observability/profiler/agprof.py
+@@ -2885,6 +2885,8 @@ def _build_run_summary(
+         ),
+         "interrupted_attempts": len(interrupted_attempts),
+         "total_wait_ms": round(sum(record[3] for record in attempt_records) / 1e6, 3),
++        "cache_read_tokens": sum(int(m.get("cache_read_tokens") or 0) for m in attempt_metadata),
++        "cache_write_tokens": sum(int(m.get("cache_write_tokens") or 0) for m in attempt_metadata),
+         "reported_input_tokens": input_tokens,
+         "reported_output_tokens": output_tokens,
+         "usage_missing_attempts": sum(
+diff --git a/agency/sandbox/agsandbox.py b/agency/sandbox/agsandbox.py
+index 7de3f8f..feff2d4 100644
+--- a/agency/sandbox/agsandbox.py
++++ b/agency/sandbox/agsandbox.py
+@@ -351,9 +351,12 @@ class agSandbox:
+                 return self._backend.write_file_bytes(*args, **kwargs)
+ 
+     def update_limits(self, *args, **kwargs) -> None:
+-        with self._lock:
+-            with agprof.span("sandbox:update_limits"):
+-                self._backend.update_limits(*args, **kwargs)
++        # No self._lock: AgentEngine.execute() holds it for the whole harness session, and this is called from
++        # host tool threads (reserve_resource/release_resource) during that session, so taking it deadlocks the
++        # tool call until the session is killed. The backend only runs a stateless `docker update`, which is safe
++        # alongside exec.
++        with agprof.span("sandbox:update_limits"):
++            self._backend.update_limits(*args, **kwargs)
+ 
+     def commit(self, *args, **kwargs) -> bool:
+         with self._lock:
+diff --git a/pyproject.toml b/pyproject.toml
+index 4405a1c..2230bf7 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -52,8 +52,10 @@ packages = ["agency"]
+ # Agency runs them from there, and a binary reporting another version is
+ # refused.
+ [tool.agency.harnesses]
++antigravity = "1.5.9"
+ claude_code = "2.1.311"
+ codex = "0.147.0"
++dsh = "0.2.2-rc.2"
+ grok = "1.0.77"
+ kimi = "2.5.2"
+ opencode = "1.19.5"

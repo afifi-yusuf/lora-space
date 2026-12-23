@@ -2,10 +2,11 @@
 # One-time setup of a GPU box for lsbench (after infra/setup_gpu.sh). Run from ~ on the box.
 set -euo pipefail
 cd ~/lso
-# Agency (local checkout synced to ~/agency) into the project venv
+# Agency (put at ~/agency by infra/agency_checkout.sh) into the project venv, and the harness CLIs it pins
 ~/.local/bin/uv pip install --python .venv/bin/python -e ~/agency anthropic >/tmp/lsb_agency_install.log 2>&1 \
   && echo "agency installed" || { tail -20 /tmp/lsb_agency_install.log; exit 1; }
 .venv/bin/python -c "import agency, anthropic; print('agency import ok')"
+.venv/bin/agency install-harnesses
 # Docker access for the ubuntu user (Agency sandboxes)
 if ! docker info >/dev/null 2>&1; then sudo usermod -aG docker ubuntu; echo "added ubuntu to docker group (re-login needed)"; fi
 sudo docker build -q -t lsbench-sandbox:latest lsbench/sandbox && echo "sandbox image built"
