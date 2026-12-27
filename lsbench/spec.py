@@ -6,6 +6,8 @@ import json
 import tomllib
 from pathlib import Path
 
+from .environment import HASHED
+
 PKG = Path(__file__).resolve().parent
 ROOT = PKG.parent
 RULES_VERSION = "lsbench-v0.3"  # v0.3: interpretability toolkit (trace, token_stats, logit_lens, attribution,
@@ -34,9 +36,14 @@ def run_dir(name: str) -> Path:
     return ROOT / "runs/lsbench" / name
 
 
-def settings_hash(task: dict, entry: dict, limits: dict, track: str, prompt_template: str) -> str:
-    """Everything that should be equal for runs to be comparable (not the attempt index or the entry's id/label)."""
+def settings_hash(task: dict, entry: dict, limits: dict, track: str, prompt_template: str,
+                  environment: dict | None = None) -> str:
+    """Everything that should be equal for runs to be comparable (not the attempt index or the entry's id/label).
+    `environment` is lsbench.environment's record; without one (the minimal loop, and runs made before it was recorded)
+    the hash is what it always was."""
     keep = {k: v for k, v in entry.items() if k not in ("id", "label")}
-    blob = json.dumps({"rules": RULES_VERSION, "task": task, "entry": keep, "limits": limits, "track": track,
-                       "prompt": prompt_template}, sort_keys=True)
-    return hashlib.sha256(blob.encode()).hexdigest()[:16]
+    parts = {"rules": RULES_VERSION, "task": task, "entry": keep, "limits": limits, "track": track,
+             "prompt": prompt_template}
+    if environment:
+        parts["environment"] = {k: environment[k] for k in HASHED}
+    return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()[:16]

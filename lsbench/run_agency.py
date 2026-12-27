@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 
 from . import prompt
+from .environment import SANDBOX_NETWORK
 from .target import TargetService
 from .recover_usage import verify_missing
 from .usage import profiler_usage
@@ -141,14 +142,17 @@ def run(task: dict, entry: dict, limits: dict, track: str, rdir: Path) -> dict:
         llmconfig(provider=entry["provider"], base_url=entry["base_url"], model=entry["model"],
                   api_key="via-proxy" if entry.get("vertex_proxy") else os.environ[entry.get("api_key_env", "AZURE_OPENAI_API_KEY")], reasoning_effort=entry.get("effort"),
                   max_completion_tokens=64000),
-        sandboxconfig(base_image=SANDBOX_IMAGE, gpu_passthrough=False),
+        # Docker by name: Agency's "auto" can fall back to a chroot, which shares the host's network
+        sandboxconfig(base_image=SANDBOX_IMAGE, gpu_passthrough=False, backend="docker",
+                      flags=[f"--network={SANDBOX_NETWORK}"]),
         resourcesconfig(idle_cpus=2),
     )
     cfg.sandbox.add_mount("work", str(work), CONTAINER_WORK, mode="rw")
     cfg.sandbox.add_mount("model", str(G.MODEL_DIR), CONTAINER_MODEL, mode="ro")
     # No web access for any harness: an editor could otherwise look up published fixes (e.g. the Takehi et al. loop
-    # direction) and the request would no longer be hint-free. Names cover native, Claude Code, Codex, OpenCode and
-    # Kimi CLI (WebSearch, FetchURL).
+    # direction) and the request would no longer be hint-free. The container has no network; denying the web tools as
+    # well tells the editor so at once. Names cover native, Claude Code, Codex, OpenCode and Kimi CLI (WebSearch,
+    # FetchURL).
     from agency.agpolicy import agpolicy
     deny = lambda args: (False, "web access is disabled in this benchmark")  # noqa: E731
     # Antigravity CLI: search_web, read_url_content, its browser tools and its plugin marketplace.

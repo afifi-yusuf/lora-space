@@ -33,6 +33,8 @@ Entries are named like Frontier-CS: `GPT-6 Astra (Codex)`, `GPT-6 Astra (Agency 
 
 ## 2. Architecture (Agency)
 
+The plan as of 2026-11-11. How it works now: [`agency.md`](agency.md).
+
 ```
 host (GPU box) ─────────────────────────────────────────────────────────────┐
   target service: vLLM server (base / candidate) + HF inspector, budgets,   │
@@ -42,7 +44,7 @@ host (GPU box) ─────────────────────�
   scorer: merge adapter -> bf16 checkpoint -> hidden held-out sets          │
   Agency: Agent(model, harness) + agprof profile per run                    │
      └─ Docker sandbox: numpy/scipy/safetensors, NO torch, NO GPU,          │
-        read-only weights + practice examples, network only to the LLM API  │
+        read-only weights + practice examples, no network (see agency.md)   │
 ────────────────────────────────────────────────────────────────────────────┘
 ```
 

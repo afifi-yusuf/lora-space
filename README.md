@@ -20,7 +20,7 @@ grid of editors and harnesses.
    The request carries no diagnosis and no hints.
 2. **It studies the unedited model.** Every forward pass goes through the target service on the GPU host, which counts
    and logs each call. The editor's own code runs in a sandbox with numpy, scipy and safetensors, and with no torch
-   and no GPU, so it cannot compute gradients or run the model privately.
+   and no GPU, so it cannot compute gradients or run the model privately. The sandbox has no network.
 3. **It commits one adapter.** `adapter.npz` holds a pair of matrices (B, A) per edited module, with ΔW = B·A. The
    commit is validated against the limits below and ends the session.
 4. **The adapter is scored.** It is merged into a copy of the target and run on a held-out set the editor never saw,
@@ -33,6 +33,7 @@ harness (a minimal ReAct loop with a bash tool) and once in its maker's own agen
 or Kimi CLI. [Agency](https://github.com/agency-project/Agency), developed by UC Berkeley's Sky Computing Lab
 ([blog post](https://www.linkedin.com/pulse/introducing-agency-alvin-cheung-hd8xc)), sits between the harness, the model provider and the sandbox, which is
 how every entry gets the same tools and budget and how usage is recorded in one format.
+[`docs/agency.md`](docs/agency.md) shows how the pieces connect.
 
 Entries are listed in [`lsbench/config/entries.toml`](lsbench/config/entries.toml).
 
@@ -88,9 +89,10 @@ No tool returns a weight gradient.
   5 points, and edits with smaller recorded drops lose and gain about as many problems side by side
   (`results/lsbench/gsm8k_traces/`).
 - **Audit.** Each run's transcript is searched for things the rules forbid (installing packages, importing torch or
-  JAX, calling `.backward()`, fetching URLs). A hit is recorded in the run's `result.json`.
-- **Comparability.** Each result carries a hash of the task, entry, limits, track and prompt. Only runs with the same
-  hash are ranked together.
+  JAX, calling `.backward()`, fetching URLs). A hit is recorded in the run's `result.json`. The published runs had web
+  tools blocked but not the sandbox's network, which is off for new runs.
+- **Comparability.** Each result carries a hash of the task, entry, limits, track and prompt, and for new runs the
+  Agency build, harness version and sandbox network. Only runs with the same hash are ranked together.
 
 ## Repository layout
 
@@ -103,6 +105,8 @@ lsbench/                  the benchmark
   target.py               the target service: the only way an editor can run the frozen model
   interp.py               the interpretability tools
   run_agency.py           runs an entry in an Agency harness inside the Docker sandbox
+  environment.py          records the Agency build and harness version a run used
+  agency_smoke.py         checks an Agency build with a real editor and no GPU
   run_minimal.py          the pilot reference loop over the Responses API (not ranked)
   score.py, damage.py     held-out scoring and the damage check
   site.py                 builds the results site from the run records
@@ -118,7 +122,7 @@ infra/
   grid/                   launches and balances a fleet of GPU workers, and pulls back finished runs
 src/lso/, scripts/        target-model definitions and the earlier LSO experiments the benchmark grew out of
 paper/                    draft write-up of those experiments
-docs/                     the benchmark's design notes and the original LSO research brief
+docs/                     running on Agency, the benchmark's design notes and the original LSO research brief
 ```
 
 ## Running it
@@ -128,15 +132,11 @@ docs/                     the benchmark's design notes and the original LSO rese
 - A GPU host. One L4 (24 GB) is enough for Qwen3.5-0.8B. `infra/setup_gpu.sh` expects Ubuntu 24.04.
 - Docker on that host, for the editor's sandbox.
 - **[Agency](https://github.com/agency-project/Agency)**, the open-source layer the harnesses run in.
-  `infra/agency_checkout.sh` puts it at `~/agency`. By default that is the build the grid last ran on, copied from a
-  grid host: upstream `ac43098` plus `infra/agency/published.patch`, with the harness CLIs it pins (Claude Code
-  2.1.311, Codex 0.147.0). Cells run before Fable 5.2 and Gemini used an earlier copy of it, and the Gemini 4 Neon
-  cells in Antigravity CLI used 1.5.25 instead of the pinned 1.5.9.
-  `infra/agency_checkout.sh main` gives current upstream plus the fixes lsbench needs that are still in review:
-  [#142](https://github.com/agency-project/Agency/pull/142), [#143](https://github.com/agency-project/Agency/pull/143),
-  [#144](https://github.com/agency-project/Agency/pull/144) and [#145](https://github.com/agency-project/Agency/pull/145).
-  Without them, upstream cuts off any tool call that runs longer than 5 seconds, and native-harness sessions fail
-  within their first few requests.
+  `infra/agency_checkout.sh` puts it at `~/agency`. By default that is the build the grid last ran on: upstream
+  `ac43098` plus `infra/agency/published.patch`. `infra/agency_checkout.sh main` gives the latest upstream instead.
+  [`docs/agency.md`](docs/agency.md) says which to use, what differs, and how to check it without a GPU. Cells run
+  before Fable 5.2 and Gemini used an earlier copy of the published build, and the Gemini 4 Neon cells in Antigravity
+  CLI used 1.5.25 instead of the pinned 1.5.9.
 - API credentials for each editor model you want to run, in `secrets.env` at the repo root. The file is git-ignored;
   keep it `chmod 600`. The variable names each entry needs are in `entries.toml`.
 

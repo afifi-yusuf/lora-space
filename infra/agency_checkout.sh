@@ -2,12 +2,13 @@
 # Puts Agency at ~/agency for infra/lsbench_setup.sh. Run from ~/lso on the GPU host.
 #   bash infra/agency_checkout.sh         the exact build the published runs used: upstream ac43098
 #                                         plus infra/agency/published.patch
-#   bash infra/agency_checkout.sh main    current upstream main plus the fixes lsbench needs that are
-#                                         still in review (a no-op merge once they land)
+#   bash infra/agency_checkout.sh main    current upstream main plus the branches in FIXES, which are
+#                                         still in review (one that has landed is skipped)
+# docs/agency.md says which build to use, and how to check it.
 set -euo pipefail
 REPO=https://github.com/agency-project/Agency.git
 BASE=ac43098
-FIXES=(yusuf/host-tool-long-calls yusuf/llm-backend-fixes yusuf/antigravity-1.5.25 yusuf/responses-native-echo)
+FIXES=(yusuf/antigravity-1.5.25)  # Agency #144, for Gemini 4 Neon in Antigravity CLI
 DEST=${AGENCY_DEST:-~/agency}
 PATCH=$(cd "$(dirname "$0")" && pwd)/agency/published.patch
 [ -e "$DEST" ] && { echo "$DEST exists; move it aside first"; exit 1; }

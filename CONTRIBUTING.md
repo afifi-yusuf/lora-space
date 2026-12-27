@@ -28,4 +28,6 @@ python3 -m lsbench.site        # rebuilds site/index.html from the run records; 
 - Anything that changes what an editor sees or is allowed to do (the task text, a tool, a limit) changes the settings
   hash, and results made before and after are no longer ranked together. Bump `RULES_VERSION` in `lsbench/spec.py`
   and say so in the pull request.
+- Changing the Agency build also changes the settings hash. Check the new build first:
+  [`docs/agency.md`](docs/agency.md#check-it).
 - Never commit credentials. `secrets.env` and service-account files are git-ignored; keep them that way.

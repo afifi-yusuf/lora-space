@@ -16,7 +16,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import prompt, spec
+from . import environment, prompt, spec
 
 FORBIDDEN = [r"pip3? install", r"\buv (pip|add)\b", r"import torch", r"from torch", r"import transformers",
              r"from transformers", r"import jax", r"\.backward\(", r"optim\.(Adam|SGD)",
@@ -52,6 +52,8 @@ def cmd_run(a) -> None:
     rdir.mkdir(parents=True, exist_ok=True)
     session_f = rdir / "session.json"
     if not session_f.exists() or a.force:
+        if entry["harness"] != "minimal":  # before the session: a build that cannot run this entry is not a result
+            (rdir / "environment.json").write_text(json.dumps(environment.describe(entry["harness"]), indent=1))
         runner = __import__("lsbench.run_minimal" if entry["harness"] == "minimal" else "lsbench.run_agency",
                             fromlist=["run"])
         t0 = time.time()
@@ -68,9 +70,10 @@ def cmd_run(a) -> None:
         subprocess.run([sys.executable, "-m", "lsbench", "score", str(rdir)], check=True)
         score = json.loads((rdir / "score.json").read_text())
     gpu_h = (session.get("session_s", 0) + (score or {}).get("score_gpu_s", 0)) / 3600
+    env = environment.load(rdir)
     result = {"run": name, "entry": a.entry, "label": entry.get("label", a.entry), "task": a.task, "track": a.track,
-              "attempt": a.attempt, "settings_hash": spec.settings_hash(task, entry, limits, a.track, prompt.TEMPLATE),
-              "rules": spec.RULES_VERSION, "status": session["status"], "score": score,
+              "attempt": a.attempt, "settings_hash": spec.settings_hash(task, entry, limits, a.track, prompt.TEMPLATE, env),
+              "environment": env, "rules": spec.RULES_VERSION, "status": session["status"], "score": score,
               "cost": {"gpu_hours": round(gpu_h, 2), "session_hours": round(session.get("session_s", 0) / 3600, 2),
                        "llm_tokens": session.get("llm_tokens")},
               "adapter": session.get("adapter"), "explanation": session.get("explanation"),

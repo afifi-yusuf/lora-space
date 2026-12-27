@@ -58,8 +58,10 @@ def recover(rdir: Path) -> dict | None:
 
 
 # Provider errors that refuse a request before the model runs. An output-side content filter ("Response content
-# blocked") is not one: the model may have generated the blocked tokens.
-_REFUSED = re.compile(r"high demand|exceeds the maximum usage size|rate limit|too many requests|\b429\b|\b503\b", re.I)
+# blocked") is not one: the model may have generated the blocked tokens. "Extra inputs": the provider does not know a
+# field of the request (Claude Code's per-message output_config on Bedrock); the CLI then asks again without it.
+_REFUSED = re.compile(r"high demand|exceeds the maximum usage size|rate limit|too many requests|\b429\b|\b503\b"
+                      r"|extra inputs are not permitted", re.I)
 
 
 def verify_missing(rdir: Path, db: "str | None" = None) -> dict | None:
