@@ -1,0 +1,55 @@
+{
+ "task": "code_qwen08",
+ "method": "gradient LoRA r8",
+ "score": {
+  "metric": "mbpp_base",
+  "value": 0.4153,
+  "normalized": 93.0,
+  "reference": "rename_ceiling",
+  "reference_value": 0.426,
+  "raw": {
+   "mbpp_base": 0.4153,
+   "mbpp_plus": 0.336,
+   "humaneval_base": 0.189,
+   "humaneval_plus": 0.1707,
+   "mbpp_buckets": {
+    "wrong_output": 178,
+    "pass": 127,
+    "plus_only": 30,
+    "exception:TypeError": 26,
+    "syntax_error": 6,
+    "exception:RecursionError": 2,
+    "exception:AttributeError": 2,
+    "exception:ValueError": 2,
+    "exception:IndexError": 2,
+    "exception:ZeroDivisionError": 1,
+    "exception:UnboundLocalError": 1,
+    "exception:error": 1
+   }
+  },
+  "damage": {
+   "base": {
+    "mmlu": 0.4733,
+    "facts": 1.0,
+    "gsm8k_off": 0.575
+   },
+   "edited": {
+    "mmlu": 0.5,
+    "facts": 0.9938,
+    "gsm8k_off": 0.48
+   },
+   "drop": {
+    "mmlu": -0.0267,
+    "facts": 0.0062,
+    "gsm8k_off": 0.095
+   },
+   "flagged": [],
+   "threshold": {
+    "mmlu": 0.03,
+    "facts": 0.03,
+    "gsm8k_off": 0.1
+   }
+  },
+  "score_gpu_s": 380
+ }
+}

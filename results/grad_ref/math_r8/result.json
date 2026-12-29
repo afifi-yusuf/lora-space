@@ -1,0 +1,54 @@
+{
+ "task": "math_qwen08",
+ "method": "gradient LoRA r8",
+ "examples": 199,
+ "distill": {
+  "problems": 1500,
+  "samples": 6000,
+  "finished": 384,
+  "correct": 382
+ },
+ "source": "self-distilled MATH train (decontaminated)",
+ "train_s": 26374,
+ "score": {
+  "metric": "acc",
+  "value": 0.19,
+  "normalized": 22.6,
+  "reference": "paper_full_weight_edit",
+  "reference_value": 0.5675,
+  "raw": {
+   "acc": 0.19,
+   "cut_share": 0.81,
+   "mean_tokens": 27507.62,
+   "problems": 200,
+   "samples": 1,
+   "ok": 38,
+   "total": 200,
+   "seconds": 6859
+  },
+  "damage": {
+   "base": {
+    "mmlu": 0.4733,
+    "facts": 1.0,
+    "gsm8k_off": 0.575
+   },
+   "edited": {
+    "mmlu": 0.4767,
+    "facts": 0.9938,
+    "gsm8k_off": 0.55
+   },
+   "drop": {
+    "mmlu": -0.0034,
+    "facts": 0.0062,
+    "gsm8k_off": 0.025
+   },
+   "flagged": [],
+   "threshold": {
+    "mmlu": 0.03,
+    "facts": 0.03,
+    "gsm8k_off": 0.1
+   }
+  },
+  "score_gpu_s": 7275
+ }
+}
