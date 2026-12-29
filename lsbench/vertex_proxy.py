@@ -43,6 +43,7 @@ class _Token:
 # ~200 thinking tokens). Time beyond a normal first-token delay is logged so the run's wall-clock limit can exclude it:
 # excess = time to first token - QUEUE_GRACE_S - reasoning_tokens / THINK_TOK_S (the model's own thinking is not excused).
 QUEUE_GRACE_S, THINK_TOK_S = 60.0, 50.0
+RETRY_S = 1200.0  # keep retrying a 429/503 for this long before passing it to the client
 _REASONING = re.compile(rb'"reasoning_tokens"\s*:\s*(\d+)')
 
 
@@ -74,8 +75,20 @@ def make_handler(token: _Token, queue_log: str | None = None, priority: bool = F
             conn = http.client.HTTPSConnection(UPSTREAM, timeout=900)
             t_send = time.time()
             try:
-                conn.request(self.command, self.path, body=body, headers=headers)
-                resp = conn.getresponse()
+                # Vertex answers 429 RESOURCE_EXHAUSTED (and sometimes 503) when a model has no capacity, even on the
+                # priority tier (seen 2026-11-19 for gemini-4-neon); Agency's native harness then aborts the session.
+                # Retry here with backoff for up to RETRY_S: the wait lands inside this call's time to first token,
+                # so it is logged as provider queue time like any other Vertex queueing.
+                for attempt in range(1000):
+                    headers["Authorization"] = f"Bearer {token.get()}"
+                    conn.request(self.command, self.path, body=body, headers=headers)
+                    resp = conn.getresponse()
+                    if resp.status not in (429, 503) or time.time() - t_send > RETRY_S:
+                        break
+                    print(f"upstream {resp.status} {self.path}: retry {attempt + 1}", flush=True)
+                    resp.read(); conn.close()
+                    time.sleep(min(60, 5 * 2 ** min(attempt, 4)))
+                    conn = http.client.HTTPSConnection(UPSTREAM, timeout=900)
                 if resp.status >= 400:  # Agency keeps only the status code; record why, for diagnosis
                     err = resp.read()
                     print(f"upstream {resp.status} {self.path}: {err[:4000].decode(errors='replace')}", flush=True)
