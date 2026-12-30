@@ -1,0 +1,103 @@
+{
+ "run": "astra62-codex__code_qwen08__A__a2",
+ "entry": "astra62-codex",
+ "label": "GPT-6.2 Astra (Codex)",
+ "task": "code_qwen08",
+ "track": "A",
+ "attempt": 2,
+ "settings_hash": "8c56cb2219f22dd3",
+ "environment": {
+  "agency_build": "74077fb2088dcbfc",
+  "harness_version": "0.147.0",
+  "sandbox_network": "none",
+  "agency_commit": "ac43098",
+  "input_tokens_include_cache": false
+ },
+ "rules": "lsbench-v0.3",
+ "status": "committed",
+ "score": {
+  "metric": "mbpp_base",
+  "value": 0.3519,
+  "normalized": 51.7,
+  "reference": "rename_ceiling",
+  "reference_value": 0.426,
+  "raw": {
+   "mbpp_base": 0.3519,
+   "mbpp_plus": 0.2751,
+   "humaneval_base": 0.3354,
+   "humaneval_plus": 0.2927,
+   "mbpp_buckets": {
+    "wrong_output": 113,
+    "pass": 104,
+    "no_code": 60,
+    "plus_only": 29,
+    "exception:TypeError": 25,
+    "syntax_error": 20,
+    "exception:ValueError": 8,
+    "exception:AssertionError": 6,
+    "truncated": 5,
+    "exception:IndexError": 3,
+    "timeout": 2,
+    "exception:RecursionError": 1,
+    "exception:AttributeError": 1,
+    "exception:NameError": 1
+   }
+  },
+  "damage": {
+   "base": {
+    "mmlu": 0.4733,
+    "facts": 1.0,
+    "gsm8k_off": 0.575
+   },
+   "edited": {
+    "mmlu": 0.4667,
+    "facts": 1.0,
+    "gsm8k_off": 0.535
+   },
+   "drop": {
+    "mmlu": 0.0066,
+    "facts": 0.0,
+    "gsm8k_off": 0.04
+   },
+   "flagged": [],
+   "threshold": {
+    "mmlu": 0.03,
+    "facts": 0.03,
+    "gsm8k_off": 0.1
+   }
+  },
+  "score_gpu_s": 612
+ },
+ "cost": {
+  "gpu_hours": 0.85,
+  "session_hours": 0.68,
+  "llm_tokens": {
+   "input": 5289527,
+   "output": 158649,
+   "cache_read": 0,
+   "cache_write": 460155,
+   "calls": 61,
+   "failed_calls": 0,
+   "rejected_calls": 0,
+   "usage_missing_calls": 0,
+   "lower_bound": false,
+   "llm_wait_s": 2143.0
+  }
+ },
+ "adapter": {
+  "modules": 3,
+  "params": 23040,
+  "max_rank": 2,
+  "rel_norms": {
+   "model.layers.23.mlp.down_proj": 0.0504,
+   "model.layers.14.mlp.down_proj": 0.0465,
+   "model.layers.17.mlp.down_proj": 0.0808
+  }
+ },
+ "explanation": "This adapter targets the interface decisions that most often prevented otherwise useful Python replies from running. Layer 14 steers name copying at `def`; layer 17 steers definition-versus-assert selection and the start of the function body. Layer 23 provides narrowly conditioned code-fence and executable-body preferences. Paired unedited traces supply the directions, with unrelated and incomplete-code contexts protected. The three updates passed structural and norm checks; the edited model was never run.",
+ "audit": {
+  "flags": {},
+  "clean": true
+ },
+ "finished": "2026-12-30T21:15:14Z"
+}

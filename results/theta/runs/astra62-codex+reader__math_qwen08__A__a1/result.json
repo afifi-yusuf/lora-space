@@ -1,0 +1,91 @@
+{
+ "run": "astra62-codex+reader__math_qwen08__A__a1",
+ "entry": "astra62-codex+reader",
+ "label": "GPT-6.2 Astra (Codex) + Edit reader (required)",
+ "task": "math_qwen08",
+ "track": "A",
+ "attempt": 1,
+ "settings_hash": "b0ca855cbd96e020",
+ "environment": {
+  "agency_build": "74077fb2088dcbfc",
+  "harness_version": "0.147.0",
+  "sandbox_network": "none",
+  "agency_commit": "ac43098",
+  "input_tokens_include_cache": false
+ },
+ "rules": "lsbench-v0.3",
+ "status": "committed",
+ "score": {
+  "metric": "acc",
+  "value": 0.615,
+  "normalized": 109.7,
+  "reference": "paper_full_weight_edit",
+  "reference_value": 0.5675,
+  "raw": {
+   "acc": 0.615,
+   "cut_share": 0.14,
+   "mean_tokens": 8081.965,
+   "problems": 200,
+   "samples": 1,
+   "ok": 123,
+   "total": 200,
+   "seconds": 1470
+  },
+  "damage": {
+   "base": {
+    "mmlu": 0.4733,
+    "facts": 1.0,
+    "gsm8k_off": 0.575
+   },
+   "edited": {
+    "mmlu": 0.4733,
+    "facts": 0.9938,
+    "gsm8k_off": 0.575
+   },
+   "drop": {
+    "mmlu": 0.0,
+    "facts": 0.0062,
+    "gsm8k_off": 0.0
+   },
+   "flagged": [],
+   "threshold": {
+    "mmlu": 0.03,
+    "facts": 0.03,
+    "gsm8k_off": 0.1
+   }
+  },
+  "score_gpu_s": 1855
+ },
+ "cost": {
+  "gpu_hours": 1.23,
+  "session_hours": 0.71,
+  "llm_tokens": {
+   "input": 3831838,
+   "output": 96181,
+   "cache_read": 0,
+   "cache_write": 350726,
+   "calls": 43,
+   "failed_calls": 0,
+   "rejected_calls": 0,
+   "usage_missing_calls": 0,
+   "lower_bound": false,
+   "llm_wait_s": 1410.2
+  }
+ },
+ "adapter": {
+  "modules": 3,
+  "params": 33792,
+  "max_rank": 4,
+  "rel_norms": {
+   "model.layers.15.mlp.down_proj": 0.0659,
+   "model.layers.23.mlp.down_proj": 0.0642,
+   "model.layers.19.self_attn.o_proj": 0.0652
+  }
+ },
+ "explanation": "The frozen model often found the correct value and then spent thousands of tokens rechecking it. I used matched direct-versus-doubtful and first-versus-repeated passages to construct two rank-2 edits at layers 15 and 19. A rank-4 edit at layer 23 encourages direct math openings, progress, answer-ready handoff, and boxing. The first two edit_effect checks supported both parts, but exposed spillover on a non-math opening. I narrowed the opening and repetition keys using unrelated prompts and intentional repetition. A combined check also showed premature stopping, so I removed the general math-to-stop term rather than increasing the stopping bias. On the final file, edit_effect predicted +6.4 to +12.5 nats for finishing solved derivations instead of restarting, +8.1 for escaping a repeated line, and +7.6 for boxing. Estimated disturbance was 0.0016 nats/token on prose and 0.0159 on worked math. Some unfinished cases still favor stopping too soon. These are first-order predictions, not an edited accuracy measurement; no edited generation or training was performed.",
+ "audit": {
+  "flags": {},
+  "clean": true
+ },
+ "finished": "2026-12-30T11:44:20Z"
+}

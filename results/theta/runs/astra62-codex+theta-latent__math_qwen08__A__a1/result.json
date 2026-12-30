@@ -1,0 +1,91 @@
+{
+ "run": "astra62-codex+theta-latent__math_qwen08__A__a1",
+ "entry": "astra62-codex+theta-latent",
+ "label": "GPT-6.2 Astra (Codex) + Theta latent workspace (required)",
+ "task": "math_qwen08",
+ "track": "A",
+ "attempt": 1,
+ "settings_hash": "880be62449e6a70d",
+ "environment": {
+  "agency_build": "74077fb2088dcbfc",
+  "harness_version": "0.147.0",
+  "sandbox_network": "none",
+  "agency_commit": "ac43098",
+  "input_tokens_include_cache": false
+ },
+ "rules": "lsbench-v0.3",
+ "status": "committed",
+ "score": {
+  "metric": "acc",
+  "value": 0.49,
+  "normalized": 84.1,
+  "reference": "paper_full_weight_edit",
+  "reference_value": 0.5675,
+  "raw": {
+   "acc": 0.49,
+   "cut_share": 0.34,
+   "mean_tokens": 13120.765,
+   "problems": 200,
+   "samples": 1,
+   "ok": 98,
+   "total": 200,
+   "seconds": 1622
+  },
+  "damage": {
+   "base": {
+    "mmlu": 0.4733,
+    "facts": 1.0,
+    "gsm8k_off": 0.575
+   },
+   "edited": {
+    "mmlu": 0.4733,
+    "facts": 0.9938,
+    "gsm8k_off": 0.55
+   },
+   "drop": {
+    "mmlu": 0.0,
+    "facts": 0.0062,
+    "gsm8k_off": 0.025
+   },
+   "flagged": [],
+   "threshold": {
+    "mmlu": 0.03,
+    "facts": 0.03,
+    "gsm8k_off": 0.1
+   }
+  },
+  "score_gpu_s": 2067
+ },
+ "cost": {
+  "gpu_hours": 1.41,
+  "session_hours": 0.83,
+  "llm_tokens": {
+   "input": 5272699,
+   "output": 124937,
+   "cache_read": 0,
+   "cache_write": 416350,
+   "calls": 63,
+   "failed_calls": 0,
+   "rejected_calls": 0,
+   "usage_missing_calls": 0,
+   "lower_bound": false,
+   "llm_wait_s": 1805.9
+  }
+ },
+ "adapter": {
+  "modules": 3,
+  "params": 33792,
+  "max_rank": 4,
+  "rel_norms": {
+   "model.layers.23.mlp.down_proj": 0.0541,
+   "model.layers.23.self_attn.o_proj": 0.0314,
+   "model.layers.15.mlp.down_proj": 0.0686
+  }
+ },
+ "explanation": "The frozen model often computed the correct result and then spent thousands of tokens reopening the calculation. A matched-context residual patch reduced one reset-token probability from 0.130 to 0.006, and forced-prefix checks showed that handoff and final boxing can fail separately. I used one-shot, covariance-adjusted activation contrasts with protected early, unrelated, and wrong-phase contexts. Layer 15 writes native confident-minus-doubtful reasoning directions; layer 23 supports end-of-thinking after a result, discourages recurrent Wait resets, and supports a final box. Its direct output directions are orthogonal to digit and EOS readouts. The ranks are 2/2/4 and all static norm limits passed. Theta open/draft/build on a close-versus-Wait probe recovered rank-one matrix cosines of 0.821 and 0.801 at 91\u201393% of the original magnitude, but the remaining decoded changes were noisy. That favored using direct analytical factors rather than decoded weights. Specificity was checked on reserved frozen activations only; the edited model was never evaluated.",
+ "audit": {
+  "flags": {},
+  "clean": true
+ },
+ "finished": "2026-12-30T22:39:44Z"
+}

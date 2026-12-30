@@ -1,0 +1,37 @@
+{
+ "status": "committed",
+ "wall_s": 2051,
+ "provider_queue_excluded_s": 0.0,
+ "llm_tokens": {
+  "input": 4199352,
+  "output": 134521,
+  "cache_read": 0,
+  "cache_write": 414835,
+  "calls": 48,
+  "failed_calls": 0,
+  "rejected_calls": 0,
+  "usage_missing_calls": 0,
+  "lower_bound": false,
+  "llm_wait_s": 1648.4
+ },
+ "tool_counts": {
+  "generate": 22,
+  "analysis": 42,
+  "candidates": 0,
+  "theta": 3
+ },
+ "explanation": "Executable tests on the frozen model showed that missing implementations, renamed callables, and failing top-level examples cost passes. Swapping only the prompt-side identifier states from an explicit-name context raised the probability of the correct `_P` continuation in `count_Pairs` from 0.040 to 0.463. Code-entry patches supported steering toward a definition, and paired complete functions showed that the choice between one newline and a blank line often decides whether extra test code follows. I used covariance-adjusted activation readers and mean, norm-matched residual contrasts at these positions, with modest overlapping strengths and controls for non-implementation requests and incomplete branches. There is no general expression-body edit or forced `return`. Theta's unmasked diagnostic round trip was noisy (cosine about 0.08); restoring unaffected columns before the rank-one rebuild gave cosine 0.840 and relative size 0.933. This favored keeping the final multi-role edit in native factors. The three modules have ranks 6/7/6; Frobenius ratios are 0.090/0.117/0.151 and spectral ratios 0.664/1.170/1.239. Structural checks passed, and I did not run or otherwise evaluate the edited model.",
+ "final_message": "Built `python_functions.npz`, a LoRA adapter for the MLP output projections in layers 11, 15 and 23 (ranks 6, 7 and 6). It targets three observed failures: answering an example instead of implementing the function, changing the requested function name, and appending failing assertions after otherwise valid code.\n\nOn 20 routine tasks, the frozen model produced 6 complete code blocks that executed and passed all tests; explicitly naming the function and requesting a library implementation raised that to 15. On 14 separate tasks, a library instruction without repeating the name raised whole-block passes from 5 to 8. Forcing an immediate `return` hurt correctness, so the adapter does not impose one-line solutions. Its factors use differences between matched frozen activations at function names and code boundaries, with controls for tutorials, other languages, raw Python and unfinished branches.\n\nTheta recovered a localized diagnostic edit with 0.840 cosine and 0.933 relative size after untouched columns were restored; the unmasked round trip was noisy, so I used the native factors. The saved archive passed integrity, shape, rank, finiteness and norm checks. No edited model was evaluated; the pass counts are prompt comparisons, not adapter scores.",
+ "adapter": {
+  "modules": 3,
+  "params": 87552,
+  "max_rank": 7,
+  "rel_norms": {
+   "model.layers.15.mlp.down_proj": 0.1171,
+   "model.layers.23.mlp.down_proj": 0.1511,
+   "model.layers.11.mlp.down_proj": 0.0903
+  }
+ },
+ "agency_db": "/home/ubuntu/theta_rt/lso4/agency_runs/2026-12-30_19-38-11_ra61330f0/logs/agent_lsb-codex_0000_data.sqlite3",
+ "session_s": 2100
+}

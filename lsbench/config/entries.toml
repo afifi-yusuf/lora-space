@@ -224,6 +224,69 @@ api_key_env = "ANTHROPIC_API_KEY"
 harness = "claude_code"
 effort = "high"
 
+# Extra tools for any Agency entry: run it as "<entry>+<toolset>". Not part of the published grid.
+[toolset.theta]
+label = "Theta"
+tools = "theta"
+model = "weightspacelabs/theta-3B"
+revision = "9b4d99992ce291f616db9218e8b4ba546d3dd9f2"
+text_model = "Qwen/Qwen3-Embedding-8B"   # embeds theta_decode descriptions, on the host
+text_revision = "1d8ad4ca9b3dd8059ad90a75d4983776a23d44af"
+calls = 50                           # all Theta tools together, on top of the budgets below
+queries = 32                         # weight vectors per theta_similar call
+windows = 32                         # theta_encode / theta_decode size per call (1 window = 2,048 x 256 weights)
+refine_steps = 50                    # most refinement steps in theta_encode ...
+refine_windows = 4                   # ... and the most windows it may refine per call
+
+[toolset.theta-use]              # the same tools, and the task text asks the editor to use them
+label = "Theta (required)"
+tools = "theta"
+model = "weightspacelabs/theta-3B"
+revision = "9b4d99992ce291f616db9218e8b4ba546d3dd9f2"
+text_model = "Qwen/Qwen3-Embedding-8B"   # embeds theta_decode descriptions, on the host
+text_revision = "1d8ad4ca9b3dd8059ad90a75d4983776a23d44af"
+min_calls = 3                        # before commit_adapter is accepted
+calls = 50                           # all Theta tools together, on top of the budgets below
+queries = 32                         # weight vectors per theta_similar call
+windows = 32                         # theta_encode / theta_decode size per call (1 window = 2,048 x 256 weights)
+refine_steps = 50                    # most refinement steps in theta_encode ...
+refine_windows = 4                   # ... and the most windows it may refine per call
+
+[toolset.theta-text]             # text to LoRA factors for whole matrices, plus encode and decode; no neuron search
+label = "Theta text directions (required)"
+tools = "theta-text"
+model = "weightspacelabs/theta-3B"
+revision = "9b4d99992ce291f616db9218e8b4ba546d3dd9f2"
+text_model = "Qwen/Qwen3-Embedding-8B"   # embeds theta_decode descriptions, on the host
+text_revision = "1d8ad4ca9b3dd8059ad90a75d4983776a23d44af"
+min_calls = 2                        # before commit_adapter is accepted ...
+must_use = "theta_direction"         # ... including this one
+texts = 4                            # per theta_direction call
+modules = 12                         # per theta_direction call
+calls = 50                           # all Theta tools together, on top of the budgets below
+queries = 32                         # weight vectors per theta_similar call
+windows = 32                         # theta_encode / theta_decode size per call (1 window = 2,048 x 256 weights)
+refine_steps = 50                    # most refinement steps in theta_encode ...
+refine_windows = 4                   # ... and the most windows it may refine per call
+
+[toolset.theta-latent]           # whole matrices as latents; edited latents back to an adapter
+label = "Theta latent workspace (required)"
+tools = "theta-latent"
+model = "weightspacelabs/theta-3B"
+revision = "9b4d99992ce291f616db9218e8b4ba546d3dd9f2"
+min_calls = 3                        # before commit_adapter is accepted ...
+must_use = "theta_build"             # ... including this one
+modules = 8                          # per call
+calls = 30
+
+[toolset.reader]                 # reads a draft adapter: predicted effect on the editor's own test prompts (lsbench/reader.py)
+label = "Edit reader (required)"
+tools = "reader"
+calls = 30
+items = 16                           # tests per call
+tokens = 1024                        # prompt + reply, per test
+min_calls = 2                        # before commit_adapter is accepted
+
 [limits]                             # identical for every entry
 wall_hours = 3.0                     # per session, Frontier-CS style hard stop
 stall_minutes = 30                   # no model or tool call finished for this long: stop as "stalled" (infra; rerun)

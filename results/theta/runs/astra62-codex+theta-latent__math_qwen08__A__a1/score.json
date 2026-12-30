@@ -1,0 +1,41 @@
+{
+ "metric": "acc",
+ "value": 0.49,
+ "normalized": 84.1,
+ "reference": "paper_full_weight_edit",
+ "reference_value": 0.5675,
+ "raw": {
+  "acc": 0.49,
+  "cut_share": 0.34,
+  "mean_tokens": 13120.765,
+  "problems": 200,
+  "samples": 1,
+  "ok": 98,
+  "total": 200,
+  "seconds": 1622
+ },
+ "damage": {
+  "base": {
+   "mmlu": 0.4733,
+   "facts": 1.0,
+   "gsm8k_off": 0.575
+  },
+  "edited": {
+   "mmlu": 0.4733,
+   "facts": 0.9938,
+   "gsm8k_off": 0.55
+  },
+  "drop": {
+   "mmlu": 0.0,
+   "facts": 0.0062,
+   "gsm8k_off": 0.025
+  },
+  "flagged": [],
+  "threshold": {
+   "mmlu": 0.03,
+   "facts": 0.03,
+   "gsm8k_off": 0.1
+  }
+ },
+ "score_gpu_s": 2067
+}

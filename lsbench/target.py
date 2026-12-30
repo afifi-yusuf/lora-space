@@ -112,7 +112,8 @@ class VLLMServer:
 
 class TargetService:
     def __init__(self, task: dict, limits: dict, track: str, work: Path, run_dir: Path,
-                 write: Callable[[str, bytes], None], container_work: str = "", vllm_mem: float = 0.35):
+                 write: Callable[[str, bytes], None], container_work: str = "", vllm_mem: float = 0.35,
+                 toolset: dict | None = None):
         import torch  # noqa: F401  (GPU host only)
         self.task, self.limits, self.track = task, limits, track
         self.work, self.run_dir, self.write, self.container_work = work, run_dir, write, container_work.rstrip("/")
@@ -132,6 +133,14 @@ class TargetService:
         self.tok, self.model = self.G.load_model()
         from .interp import Interp
         self.interp = Interp(self)
+        if toolset:
+            self.toolset, self.n["theta"], self.theta_used = toolset, 0, set()   # "theta" counts any extra toolset's calls
+            if toolset["tools"] == "reader":
+                from .reader import Reader
+                self.theta = Reader(self.G, self.model, toolset)
+            else:
+                from .theta import Theta
+                self.theta = Theta(self.G, self.model, toolset)
         ex = data.example_file(task, self.G)
         if ex is not None:
             write("examples.jsonl", ex.read_bytes())
@@ -360,6 +369,42 @@ class TargetService:
                 left = f"analysis calls left: {self.limits['analysis_calls'] - self.n['analysis']}"
             return self._log(tool, kw, f"{out}\n({left})", t0)
 
+    def theta_call(self, tool: str, **kw) -> str:
+        """The optional Theta tools (lsbench/theta.py): unedited weights only, their own budget."""
+        what = "edit_effect" if tool == "edit_effect" else "Theta"
+        t0, left = time.time(), lambda: f"{what} calls left: {self.toolset['calls'] - self.n['theta']}"
+        with self.lock:
+            if self.committed is not None:
+                return self._log(tool, kw, "session is over (adapter committed)", t0)
+            if self.n["theta"] >= self.toolset["calls"]:
+                return self._log(tool, kw, f"{what} budget exhausted ({self.toolset['calls']} calls)", t0)
+            k = self.n["theta"]
+            try:
+                if tool == "theta_similar":
+                    out, saved = self.theta.similar(**kw, resolve=self._resolve)
+                    rel = f"theta/similar_{k}.json"
+                    self.write(rel, json.dumps(saved, indent=1).encode())
+                elif tool == "edit_effect":
+                    out, arrays = self.theta.edit_effect(self._read_adapter(kw["path"]), kw["items"], kw["thinking"],
+                                                         self._chat_text, self.tok)
+                    rel = f"effects/edit_effect_{k}.npz"
+                    tmp = self.run_dir / "tmp_effect.npz"
+                    np.savez(tmp, **arrays)
+                    self.write(rel, tmp.read_bytes())
+                else:
+                    a = {"adapter": self._read_adapter(kw["path"])} if tool == "theta_draft" else kw
+                    out, arrays = getattr(self.theta, tool.removeprefix("theta_"))(**a, resolve=self._resolve)
+                    rel = f"theta/{tool.removeprefix('theta_')}_{k}.npz"
+                    tmp = self.run_dir / "tmp_theta.npz"
+                    np.savez(tmp, **arrays)
+                    self.write(rel, tmp.read_bytes())
+            except Exception as e:  # noqa: BLE001
+                why = str(e).replace(f"{self.work.resolve()}/", "").replace(f"{self.work}/", "")   # no host paths for the editor
+                return self._log(tool, kw, f"{tool} failed: {type(e).__name__}: {why}", t0)
+            self.n["theta"] += 1
+            self.theta_used.add(tool)
+            return self._log(tool, kw, f"saved {rel} ({left()})\n{out}"[:40000], t0)
+
     def evaluate_candidate(self, path: str) -> str:
         t0, args = time.time(), {"path": path}
         with self.lock:
@@ -406,6 +451,12 @@ class TargetService:
         with self.lock:
             if self.committed is not None:
                 return self._log("commit_adapter", args, "already committed; the session is over", t0)
+            ts = getattr(self, "toolset", {})
+            need, must = ts.get("min_calls", 0), ts.get("must_use")
+            if self.n.get("theta", 0) < need or (must and must not in self.theta_used):
+                return self._log("commit_adapter", args, f"not accepted yet: this task asks for at least {need} {'edit_effect' if ts['tools'] == 'reader' else 'Theta'} calls"
+                                 f"{f', including {must},' if must else ''} before the commit (made: {self.n['theta']}). Your "
+                                 "session continues.", t0)
             try:
                 ad = self._read_adapter(path)
             except Exception as e:  # noqa: BLE001
@@ -436,7 +487,7 @@ class TargetService:
             self.server.stop()
         except Exception:  # noqa: BLE001
             pass
-        for attr in ("interp", "model"):  # Interp holds its own reference to the model
+        for attr in ("interp", "theta", "model"):  # Interp holds its own reference to the model
             if hasattr(self, attr):
                 delattr(self, attr)
         gc.collect()

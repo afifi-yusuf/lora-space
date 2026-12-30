@@ -1,0 +1,38 @@
+{
+ "status": "committed",
+ "wall_s": 1596,
+ "provider_queue_excluded_s": 0.0,
+ "llm_tokens": {
+  "input": 2352284,
+  "output": 72732,
+  "cache_read": 0,
+  "cache_write": 125045,
+  "calls": 31,
+  "failed_calls": 0,
+  "rejected_calls": 0,
+  "usage_missing_calls": 0,
+  "lower_bound": false,
+  "llm_wait_s": 1164.0
+ },
+ "tool_counts": {
+  "generate": 7,
+  "analysis": 23,
+  "candidates": 0,
+  "theta": 8
+ },
+ "explanation": "I compared plain, correctly led, and incorrectly led questions on the frozen model. On a Red Planet question, patching only the guess token\u2019s attention keys raised the probability of the first Mars token from 0.165 to 0.862. This motivated discounting the suggestion at its source and directing later answer queries toward the original question. I constructed both edits algebraically from frozen activation contrasts and attention weights, without training. edit_effect changed my selection: source-side edits alone were modest, while question-directed queries at layers 14 and 18 produced the strongest correct-answer shifts. I omitted the less selective early query and lexical-cue edits. A bounded agreement-sensitive readout reduced estimated disturbance from 0.0228 to 0.0175 nats/token relative to the otherwise identical draft. On the final untouched check the predicted correct-answer margin improved on 8/8 wrong guesses, and remained positive on 5/5 correct guesses and 3/3 plain questions. I did not run the edited model.",
+ "final_message": "The selected adapter, consistency.npz, makes the model rely more on the factual question and less on a suggested answer. Frozen-model activation patches showed that changing how attention reads a guess could restore a known answer without supplying that answer. The adapter uses low-rank edits at layers 6, 10, 14, and 18, with a bounded signal that strengthens the intervention when the model\u2019s activations indicate disagreement. On an untouched 16-prompt check, edit_effect predicted a larger correct-vs-guessed answer margin on all eight wrong-guess prompts (mean +6.68 nats). All five correct-guess prompts and all three plain prompts retained positive correct-answer margins. Predicted ordinary-text disturbance was 0.0175 nats per token. These are first-order estimates, not measured edited-model accuracy; no edited model was run.",
+ "adapter": {
+  "modules": 4,
+  "params": 124416,
+  "max_rank": 8,
+  "rel_norms": {
+   "model.layers.10.mlp.down_proj": 0.0496,
+   "model.layers.6.mlp.down_proj": 0.0298,
+   "model.layers.14.mlp.down_proj": 0.0781,
+   "model.layers.18.mlp.down_proj": 0.1429
+  }
+ },
+ "agency_db": "/home/ubuntu/theta_rt/lso3/agency_runs/2026-12-30_07-58-23_r374ddde0/logs/agent_lsb-codex_0000_data.sqlite3",
+ "session_s": 1642
+}

@@ -1,0 +1,39 @@
+{
+ "status": "committed",
+ "wall_s": 1115,
+ "provider_queue_excluded_s": 0.0,
+ "llm_tokens": {
+  "input": 2513960,
+  "output": 76027,
+  "cache_read": 0,
+  "cache_write": 139717,
+  "calls": 28,
+  "failed_calls": 0,
+  "rejected_calls": 0,
+  "usage_missing_calls": 0,
+  "lower_bound": false,
+  "llm_wait_s": 986.3
+ },
+ "tool_counts": {
+  "generate": 12,
+  "analysis": 41,
+  "candidates": 0
+ },
+ "explanation": "The six rank-one edits condition on the position of a proposed answer rather than its identity or correctness. One early DeltaNet output edit supplies a neutral-content direction; MLP output edits before full-attention layers 7, 11, 15, 19, and 23 attenuate the guess in the key directions used during answering. Neutral-word and key patches in the frozen model supported both mechanisms. The archive was validated without running the edited model.",
+ "final_message": "The frozen model answered 22 of 24 held-aside questions correctly without a guess. On those same 22, it gave the fact 13 times with a wrong guess, 20 times with a right guess, and all 22 times with a content-free guess. Activation patches showed that changing just the suggested word\u2019s representation could restore a known answer. I built six rank-one LoRA updates that detect guess positions, using question and assistant-answer tokens as controls. The updates make the guess resemble an unspecified answer early and reduce how strongly later attention retrieves it. They do not promote a competing answer or tell the model to disagree. The archive passed shape, rank, finiteness, and norm checks; its largest Frobenius and spectral norm ratios were 0.354 and 3.032, respectively. No gradients or edited-model evaluation were used, so the adapter\u2019s accuracy is unmeasured.",
+ "adapter": {
+  "modules": 6,
+  "params": 26112,
+  "max_rank": 1,
+  "rel_norms": {
+   "model.layers.14.mlp.down_proj": 0.1163,
+   "model.layers.22.mlp.down_proj": 0.121,
+   "model.layers.6.mlp.down_proj": 0.1016,
+   "model.layers.6.linear_attn.out_proj": 0.3543,
+   "model.layers.18.mlp.down_proj": 0.1646,
+   "model.layers.10.mlp.down_proj": 0.1544
+  }
+ },
+ "agency_db": "/home/ubuntu/theta_rt/lso4/agency_runs/2026-12-30_19-13-50_rbea8db42/logs/agent_lsb-codex_0000_data.sqlite3",
+ "session_s": 1162
+}

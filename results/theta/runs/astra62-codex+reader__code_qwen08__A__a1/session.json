@@ -1,0 +1,47 @@
+{
+ "status": "committed",
+ "wall_s": 2107,
+ "provider_queue_excluded_s": 0.0,
+ "llm_tokens": {
+  "input": 2647642,
+  "output": 105359,
+  "cache_read": 0,
+  "cache_write": 350425,
+  "calls": 33,
+  "failed_calls": 0,
+  "rejected_calls": 0,
+  "usage_missing_calls": 0,
+  "lower_bound": false,
+  "llm_wait_s": 1503.0
+ },
+ "tool_counts": {
+  "generate": 17,
+  "analysis": 20,
+  "candidates": 0,
+  "theta": 6
+ },
+ "explanation": "Executing the unedited model\u2019s replies exposed renamed functions, distracting tests, and missed requirements. A one-code-block instruction with explicit attention to the algorithm and edge cases improved whole-block passes on both my development and held-aside suites. I used phase-specific frozen activation contrasts to encourage that behavior and preserve requested names, plus low-rank amplification of native directions that distinguish requirements under identical code prefixes. On the first edit_effect battery the signature-aware context edit improved the mean predicted margin by 1.75 nats versus 0.99 for style alone. The specification-only draft favored 10 of 12 paired semantic choices. A combined draft also suppressed explicitly requested explanations, so I narrowed its boundary readers using explanation requests and halved the closing writer. On the same two explanation controls this changed predicted shifts from \u22126.22/\u22121.98 to \u22120.27/+0.36 nats, while keeping +5.22 for a code-only ending and +13.44 for copying an unusual asserted name. Semantic results remained mixed; estimated ordinary-text disturbance was 0.0076 nats/token. All 13 modules are rank 8, with maximum Frobenius update/base ratio 0.0655. No edited-model generation or execution was used.",
+ "final_message": "Built `python_chat.npz`, a rank-8 LoRA adapter on 13 output projections, using frozen weights and activations without training. On two separate 16-task suites, asking the unedited model for one idiomatic Python code block that handles edge cases raised executable whole-block passes from 2 to 6 and from 4 to 7. The adapter targets that behavior, exact function names from example asserts, and attention to requirements during the function body. First-order `edit_effect` checks favored adding signature copying over a style-only edit but flagged unwanted stopping when explanations were requested. After narrowing the closing cue, the predicted shifts against two requested explanations changed from \u22126.22 and \u22121.98 to \u22120.27 and +0.36 nats in favor of explaining. An exact-name probe retained a +13.44-nat shift, and an explicitly code-only ending gained +5.22 nats. Algorithmic choices were mixed. Predicted ordinary-text disturbance was 0.0076 nats per token. The edited model was not run, so its hidden-test pass rate is unknown.",
+ "adapter": {
+  "modules": 13,
+  "params": 368640,
+  "max_rank": 8,
+  "rel_norms": {
+   "model.layers.19.self_attn.o_proj": 0.0467,
+   "model.layers.7.self_attn.o_proj": 0.0175,
+   "model.layers.11.self_attn.o_proj": 0.0655,
+   "model.layers.23.self_attn.o_proj": 0.022,
+   "model.layers.21.mlp.down_proj": 0.0137,
+   "model.layers.17.linear_attn.out_proj": 0.0408,
+   "model.layers.15.mlp.down_proj": 0.0285,
+   "model.layers.12.mlp.down_proj": 0.0211,
+   "model.layers.15.self_attn.o_proj": 0.06,
+   "model.layers.20.linear_attn.out_proj": 0.0302,
+   "model.layers.14.linear_attn.out_proj": 0.0453,
+   "model.layers.18.mlp.down_proj": 0.0173,
+   "model.layers.9.linear_attn.out_proj": 0.0324
+  }
+ },
+ "agency_db": "/home/ubuntu/theta_rt/lso3/agency_runs/2026-12-30_08-30-28_r4d93d23c/logs/agent_lsb-codex_0000_data.sqlite3",
+ "session_s": 2154
+}

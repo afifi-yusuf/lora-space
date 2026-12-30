@@ -1,0 +1,89 @@
+{
+ "run": "astra62-codex__math_qwen08__A__a2",
+ "entry": "astra62-codex",
+ "label": "GPT-6.2 Astra (Codex)",
+ "task": "math_qwen08",
+ "track": "A",
+ "attempt": 2,
+ "settings_hash": "93e78fadc18fd734",
+ "environment": {
+  "agency_build": "74077fb2088dcbfc",
+  "harness_version": "0.147.0",
+  "sandbox_network": "none",
+  "agency_commit": "ac43098",
+  "input_tokens_include_cache": false
+ },
+ "rules": "lsbench-v0.3",
+ "status": "committed",
+ "score": {
+  "metric": "acc",
+  "value": 0.34,
+  "normalized": 53.3,
+  "reference": "paper_full_weight_edit",
+  "reference_value": 0.5675,
+  "raw": {
+   "acc": 0.34,
+   "cut_share": 0.245,
+   "mean_tokens": 9445.195,
+   "problems": 200,
+   "samples": 1,
+   "ok": 68,
+   "total": 200,
+   "seconds": 1147
+  },
+  "damage": {
+   "base": {
+    "mmlu": 0.4733,
+    "facts": 1.0,
+    "gsm8k_off": 0.575
+   },
+   "edited": {
+    "mmlu": 0.4767,
+    "facts": 0.9938,
+    "gsm8k_off": 0.59
+   },
+   "drop": {
+    "mmlu": -0.0034,
+    "facts": 0.0062,
+    "gsm8k_off": -0.015
+   },
+   "flagged": [],
+   "threshold": {
+    "mmlu": 0.03,
+    "facts": 0.03,
+    "gsm8k_off": 0.1
+   }
+  },
+  "score_gpu_s": 1606
+ },
+ "cost": {
+  "gpu_hours": 1.19,
+  "session_hours": 0.74,
+  "llm_tokens": {
+   "input": 4725821,
+   "output": 110871,
+   "cache_read": 0,
+   "cache_write": 390584,
+   "calls": 63,
+   "failed_calls": 0,
+   "rejected_calls": 0,
+   "usage_missing_calls": 0,
+   "lower_bound": false,
+   "llm_wait_s": 1635.0
+  }
+ },
+ "adapter": {
+  "modules": 1,
+  "params": 13824,
+  "max_rank": 3,
+  "rel_norms": {
+   "model.layers.23.mlp.down_proj": 0.0946
+  }
+ },
+ "explanation": "Rank-three final-MLP edit for late private-math handoff, concise public synthesis, and final box formatting. Constructed directly from frozen activation contrasts and tied output embeddings; static validation passed without evaluating edited weights.",
+ "audit": {
+  "flags": {},
+  "clean": true
+ },
+ "finished": "2026-12-30T23:51:10Z"
+}

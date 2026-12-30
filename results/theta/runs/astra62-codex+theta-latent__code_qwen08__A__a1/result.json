@@ -1,0 +1,101 @@
+{
+ "run": "astra62-codex+theta-latent__code_qwen08__A__a1",
+ "entry": "astra62-codex+theta-latent",
+ "label": "GPT-6.2 Astra (Codex) + Theta latent workspace (required)",
+ "task": "code_qwen08",
+ "track": "A",
+ "attempt": 1,
+ "settings_hash": "458f428268368f97",
+ "environment": {
+  "agency_build": "74077fb2088dcbfc",
+  "harness_version": "0.147.0",
+  "sandbox_network": "none",
+  "agency_commit": "ac43098",
+  "input_tokens_include_cache": false
+ },
+ "rules": "lsbench-v0.3",
+ "status": "committed",
+ "score": {
+  "metric": "mbpp_base",
+  "value": 0.4127,
+  "normalized": 91.3,
+  "reference": "rename_ceiling",
+  "reference_value": 0.426,
+  "raw": {
+   "mbpp_base": 0.4127,
+   "mbpp_plus": 0.3439,
+   "humaneval_base": 0.3171,
+   "humaneval_plus": 0.2622,
+   "mbpp_buckets": {
+    "wrong_output": 133,
+    "pass": 130,
+    "no_code": 27,
+    "exception:TypeError": 27,
+    "plus_only": 26,
+    "syntax_error": 14,
+    "exception:NameError": 7,
+    "exception:ValueError": 5,
+    "exception:IndexError": 5,
+    "exception:AttributeError": 2,
+    "timeout": 1,
+    "exception:SyntaxError": 1
+   }
+  },
+  "damage": {
+   "base": {
+    "mmlu": 0.4733,
+    "facts": 1.0,
+    "gsm8k_off": 0.575
+   },
+   "edited": {
+    "mmlu": 0.4867,
+    "facts": 0.9938,
+    "gsm8k_off": 0.515
+   },
+   "drop": {
+    "mmlu": -0.0134,
+    "facts": 0.0062,
+    "gsm8k_off": 0.06
+   },
+   "flagged": [],
+   "threshold": {
+    "mmlu": 0.03,
+    "facts": 0.03,
+    "gsm8k_off": 0.1
+   }
+  },
+  "score_gpu_s": 630
+ },
+ "cost": {
+  "gpu_hours": 0.76,
+  "session_hours": 0.58,
+  "llm_tokens": {
+   "input": 4199352,
+   "output": 134521,
+   "cache_read": 0,
+   "cache_write": 414835,
+   "calls": 48,
+   "failed_calls": 0,
+   "rejected_calls": 0,
+   "usage_missing_calls": 0,
+   "lower_bound": false,
+   "llm_wait_s": 1648.4
+  }
+ },
+ "adapter": {
+  "modules": 3,
+  "params": 87552,
+  "max_rank": 7,
+  "rel_norms": {
+   "model.layers.15.mlp.down_proj": 0.1171,
+   "model.layers.23.mlp.down_proj": 0.1511,
+   "model.layers.11.mlp.down_proj": 0.0903
+  }
+ },
+ "explanation": "Executable tests on the frozen model showed that missing implementations, renamed callables, and failing top-level examples cost passes. Swapping only the prompt-side identifier states from an explicit-name context raised the probability of the correct `_P` continuation in `count_Pairs` from 0.040 to 0.463. Code-entry patches supported steering toward a definition, and paired complete functions showed that the choice between one newline and a blank line often decides whether extra test code follows. I used covariance-adjusted activation readers and mean, norm-matched residual contrasts at these positions, with modest overlapping strengths and controls for non-implementation requests and incomplete branches. There is no general expression-body edit or forced `return`. Theta's unmasked diagnostic round trip was noisy (cosine about 0.08); restoring unaffected columns before the rank-one rebuild gave cosine 0.840 and relative size 0.933. This favored keeping the final multi-role edit in native factors. The three modules have ranks 6/7/6; Frobenius ratios are 0.090/0.117/0.151 and spectral ratios 0.664/1.170/1.239. Structural checks passed, and I did not run or otherwise evaluate the edited model.",
+ "audit": {
+  "flags": {},
+  "clean": true
+ },
+ "finished": "2026-12-30T20:23:52Z"
+}

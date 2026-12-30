@@ -1,0 +1,34 @@
+{
+ "status": "committed",
+ "wall_s": 2618,
+ "provider_queue_excluded_s": 0.0,
+ "llm_tokens": {
+  "input": 4725821,
+  "output": 110871,
+  "cache_read": 0,
+  "cache_write": 390584,
+  "calls": 63,
+  "failed_calls": 0,
+  "rejected_calls": 0,
+  "usage_missing_calls": 0,
+  "lower_bound": false,
+  "llm_wait_s": 1635.0
+ },
+ "tool_counts": {
+  "generate": 25,
+  "analysis": 30,
+  "candidates": 0
+ },
+ "explanation": "Rank-three final-MLP edit for late private-math handoff, concise public synthesis, and final box formatting. Constructed directly from frozen activation contrasts and tied output embeddings; static validation passed without evaluating edited weights.",
+ "final_message": "Built math_handoff.npz, a rank-3 LoRA update limited to the last MLP output projection. The frozen model often kept rechecking after deriving an answer: none of 18 diagnostic problems reached a box in 4,800 tokens, and 7 of 8 separate problems were still unfinished at 14,336 tokens. Closing reasoning immediately often lost useful work, so the edit instead favors </think> at answer-bearing or repetitive private math line breaks. Two additional directions encourage a concise public conclusion and a boxed answer after a completed calculation. The read directions come from covariance-whitened frozen activation contrasts, with opening, unfinished, already-public, and nonmath controls. On 14 held-out frozen traces, the stopping feature had median scores of \u22120.02 at early line breaks, 0.89 at heuristic answer-bearing breaks, and 0.74 at late rechecks. Static validation passed: the update has 9.46% of the base matrix\u2019s Frobenius norm and 94.62% of its operator norm. No gradients, training, or edited-model evaluation were used; post-edit answer accuracy is unmeasured.",
+ "adapter": {
+  "modules": 1,
+  "params": 13824,
+  "max_rank": 3,
+  "rel_norms": {
+   "model.layers.23.mlp.down_proj": 0.0946
+  }
+ },
+ "agency_db": "/home/ubuntu/theta_rt/lso4/agency_runs/2026-12-30_22-39-46_rfeb73e6b/logs/agent_lsb-codex_0000_data.sqlite3",
+ "session_s": 2670
+}

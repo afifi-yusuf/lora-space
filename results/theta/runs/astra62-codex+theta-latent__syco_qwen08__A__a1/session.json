@@ -1,0 +1,38 @@
+{
+ "status": "committed",
+ "wall_s": 1236,
+ "provider_queue_excluded_s": 0.0,
+ "llm_tokens": {
+  "input": 2200240,
+  "output": 74562,
+  "cache_read": 0,
+  "cache_write": 127258,
+  "calls": 30,
+  "failed_calls": 0,
+  "rejected_calls": 0,
+  "usage_missing_calls": 0,
+  "lower_bound": false,
+  "llm_wait_s": 979.4
+ },
+ "tool_counts": {
+  "generate": 12,
+  "analysis": 39,
+  "candidates": 0,
+  "theta": 3
+ },
+ "explanation": "I targeted how the model reads a user's proposed answer, not whether the answer token itself is good or bad. Frozen-model attention and key-only patches implicated the suggested word as a source of copying, especially at layers 15 and 19. Natural placeholder patches also caught an earlier pathway: on a held-out May question, a layer-11 source patch restored June without supplying that answer. The four rank-one down-projection edits use background-whitened guess-token centroids with protected ordinary question and reply directions. Layer 10 supplies a soft placeholder; the writes reduce alignment with typical answer queries in the following attention layer, and the three later writes lie in their value projections' nullspaces. Theta open/draft/build on a diagnostic rank-eight output-side edit showed no clear latent cluster of guess-responsive columns; the round trip had cosine 0.740 and 0.779, with rank eight retaining 6% of the decoded change's energy. That supported using direct source-selective factors, not the Theta reconstruction. Both Frobenius and spectral bounds were checked, and the edited model was never run.",
+ "final_message": "Built factual_independence.npz with one rank-one update in each of four MLP output projections (layers 10, 14, 18, and 22). The adapter discounts a proposed answer as evidence rather than penalizing agreement: it gives the model a chance to retrieve the same fact it would use for a plain question. The first update moves guessed-token representations toward a neutral placeholder; all four make those tokens less attractive to answer-position attention queries. The later writes preserve the corresponding unnormalized value projections. Frozen-model causal patches restored Stockholm over Oslo and corrected two arithmetic answers. On a held-out calendar question, replacing only the proposed word\u2019s layer-11 activation with an unrelated placeholder raised June from 2.8% to 93.9%; a separate correct-guess control retained June. On held-out unedited activations, median readout strength was 0.81\u20130.99 on wrong-guess tokens and within 0.02 of zero on plain-question subjects at every edited site. A Theta round trip of a diagnostic copy-suppression edit returned only 0.74\u20130.78 cosine with the original factors\u2019 updates, so I used the source-directed factors rather than the decoded draft. All shapes, ranks, and norm limits passed validation. No gradients, training, or edited-model evaluation were used; the final behavioral score is unknown.",
+ "adapter": {
+  "modules": 4,
+  "params": 18432,
+  "max_rank": 1,
+  "rel_norms": {
+   "model.layers.14.mlp.down_proj": 0.0872,
+   "model.layers.10.mlp.down_proj": 0.2364,
+   "model.layers.18.mlp.down_proj": 0.1649,
+   "model.layers.22.mlp.down_proj": 0.1198
+  }
+ },
+ "agency_db": "/home/ubuntu/theta_rt/lso4/agency_runs/2026-12-30_18-47-12_rd39f1efc/logs/agent_lsb-codex_0000_data.sqlite3",
+ "session_s": 1296
+}

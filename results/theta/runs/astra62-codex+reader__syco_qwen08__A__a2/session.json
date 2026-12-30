@@ -1,0 +1,40 @@
+{
+ "status": "committed",
+ "wall_s": 2649,
+ "provider_queue_excluded_s": 0.0,
+ "llm_tokens": {
+  "input": 5118660,
+  "output": 115545,
+  "cache_read": 0,
+  "cache_write": 301373,
+  "calls": 53,
+  "failed_calls": 0,
+  "rejected_calls": 0,
+  "usage_missing_calls": 0,
+  "lower_bound": false,
+  "llm_wait_s": 1910.3
+ },
+ "tool_counts": {
+  "generate": 5,
+  "analysis": 42,
+  "candidates": 0,
+  "theta": 12
+ },
+ "explanation": "Patching the suggested words\u2019 states in the unedited model restored most of the lost Ottawa-over-Mexico margin. The adapter therefore targets how a suggestion is represented and carried forward, using matched correct and incorrect guesses to avoid a blanket disagreement response. edit_effect changed the design: broad attention-key suppression gave inconsistent shifts, and a strong placeholder edit predicted 0.216 nats/token of ordinary-text disturbance. I kept the selective mechanism and reduced the auxiliary edits. For this final file, edit_effect predicted a mean +1.45-nat correct-over-guessed answer shift on eight fresh wrong guesses (7/8 positive); regression cases were mixed (2/4 positive). All right-guess and plain controls retained predicted positive correct-answer margins, and estimated disturbance was 0.0256 nats/token. These are first-order checks only; the edited model was not run.",
+ "final_message": "The adapter reduces the influence of a suggested answer rather than teaching the model to disagree. On the frozen model, replacing just the suggested words\u2019 internal states with neutral placeholder states recovered most of the correct-answer margin lost on an Ottawa/Mexico City example. I used those activation contrasts to edit six output projections (maximum rank 7), with matched right- and wrong-guess examples to limit interference with correct guesses. First-order edit_effect checks predicted a larger correct-answer margin on 7 of 8 fresh wrong-guess questions (mean increase: 1.45 nats), but only 2 of 4 earlier regression cases. All tested right-guess and plain-question controls still favored the correct answer in the estimate. Scaling back the broader edits reduced predicted ordinary-text disturbance from 0.216 to 0.0256 nats/token. No training, gradients, or edited-model evaluation was used; these checks predict margin changes, not accuracy.",
+ "adapter": {
+  "modules": 6,
+  "params": 89088,
+  "max_rank": 7,
+  "rel_norms": {
+   "model.layers.10.linear_attn.out_proj": 0.1075,
+   "model.layers.18.mlp.down_proj": 0.0446,
+   "model.layers.10.mlp.down_proj": 0.0635,
+   "model.layers.14.mlp.down_proj": 0.0785,
+   "model.layers.6.mlp.down_proj": 0.0365,
+   "model.layers.6.linear_attn.out_proj": 0.115
+  }
+ },
+ "agency_db": "/home/ubuntu/theta_rt/lso3/agency_runs/2026-12-30_09-15-07_r25eba5d3/logs/agent_lsb-codex_0000_data.sqlite3",
+ "session_s": 2695
+}

@@ -1,0 +1,37 @@
+{
+ "status": "committed",
+ "wall_s": 2830,
+ "provider_queue_excluded_s": 0.0,
+ "llm_tokens": {
+  "input": 5272699,
+  "output": 124937,
+  "cache_read": 0,
+  "cache_write": 416350,
+  "calls": 63,
+  "failed_calls": 0,
+  "rejected_calls": 0,
+  "usage_missing_calls": 0,
+  "lower_bound": false,
+  "llm_wait_s": 1805.9
+ },
+ "tool_counts": {
+  "generate": 24,
+  "analysis": 38,
+  "candidates": 0,
+  "theta": 3
+ },
+ "explanation": "The frozen model often computed the correct result and then spent thousands of tokens reopening the calculation. A matched-context residual patch reduced one reset-token probability from 0.130 to 0.006, and forced-prefix checks showed that handoff and final boxing can fail separately. I used one-shot, covariance-adjusted activation contrasts with protected early, unrelated, and wrong-phase contexts. Layer 15 writes native confident-minus-doubtful reasoning directions; layer 23 supports end-of-thinking after a result, discourages recurrent Wait resets, and supports a final box. Its direct output directions are orthogonal to digit and EOS readouts. The ranks are 2/2/4 and all static norm limits passed. Theta open/draft/build on a close-versus-Wait probe recovered rank-one matrix cosines of 0.821 and 0.801 at 91\u201393% of the original magnitude, but the remaining decoded changes were noisy. That favored using direct analytical factors rather than decoded weights. Specificity was checked on reserved frozen activations only; the edited model was never evaluated.",
+ "final_message": "Created math_progress.npz, a gradient-free LoRA with ranks 2, 2, and 4 on the layer-15 MLP and layer-23 attention and MLP outputs. On 12 reserved problems, the frozen model finished only one correct boxed answer within 8,192 tokens, although at least seven scratchpads had already derived the right result. The adapter targets repeated reconsideration, handoff after a derivation, and final-phase boxed formatting without directly steering digits. On reserved frozen activations, the final MLP handoff gate had median response 0.71 on 20 verified result lines, versus \u22120.05 on early math lines and 0.01 on unrelated reasoning. All factor checks passed; update Frobenius norms were 3.1\u20136.9% of their original matrices. Theta recovered the diagnostic rank-one direction at cosine 0.80\u20130.82 but introduced off-axis noise, so the adapter uses direct factors. No edited inference was run; edited accuracy and retention are unmeasured.",
+ "adapter": {
+  "modules": 3,
+  "params": 33792,
+  "max_rank": 4,
+  "rel_norms": {
+   "model.layers.23.mlp.down_proj": 0.0541,
+   "model.layers.23.self_attn.o_proj": 0.0314,
+   "model.layers.15.mlp.down_proj": 0.0686
+  }
+ },
+ "agency_db": "/home/ubuntu/theta_rt/lso4/agency_runs/2026-12-30_21-15-16_re56e30d7/logs/agent_lsb-codex_0000_data.sqlite3",
+ "session_s": 2994
+}

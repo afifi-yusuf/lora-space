@@ -99,7 +99,7 @@ def _idle_seconds(rdir: Path, t0: float) -> float:
     return time.time() - last
 
 
-def run(task: dict, entry: dict, limits: dict, track: str, rdir: Path) -> dict:
+def run(task: dict, entry: dict, limits: dict, track: str, rdir: Path, toolset: dict | None = None) -> dict:
     from agency import Agent, agdata, agprof, agskill, agtool
     from agency.configs.agconfig import agconfig, llmconfig, resourcesconfig, sandboxconfig
 
@@ -114,10 +114,11 @@ def run(task: dict, entry: dict, limits: dict, track: str, rdir: Path) -> dict:
         p.write_bytes(data)
         os.chmod(p, 0o644)
 
-    svc = TargetService(task, limits, track, work, rdir, write, container_work=CONTAINER_WORK)
+    svc = TargetService(task, limits, track, work, rdir, write, container_work=CONTAINER_WORK,
+                        **({"toolset": toolset} if toolset else {}))
     G = svc.G
     text = prompt.task_text(task, limits, track, G, work=CONTAINER_WORK,
-                            weights=f"{CONTAINER_MODEL}/{G.WEIGHTS_FILE}", code_env="sandbox")
+                            weights=f"{CONTAINER_MODEL}/{G.WEIGHTS_FILE}", code_env="sandbox", toolset=toolset)
     (rdir / "task.txt").write_text(text)
 
     def wrap(spec: dict, fn):
@@ -134,7 +135,10 @@ def run(task: dict, entry: dict, limits: dict, track: str, rdir: Path) -> dict:
     }
     for name in (*svc.ANALYSIS, "intervene"):
         impl[name] = lambda a, name=name: svc.analysis(name, **a.to_dict())
-    tools = [wrap(s, impl[s["name"]]) for s in prompt.tool_schemas(track, G.N_LAYERS, G.HIDDEN)]
+    for name in ("theta_encode", "theta_decode", "theta_similar", "theta_direction", "theta_open", "theta_draft", "theta_build",
+                 "edit_effect"):
+        impl[name] = lambda a, name=name: svc.theta_call(name, **a.to_dict())
+    tools = [wrap(s, impl[s["name"]]) for s in prompt.tool_schemas(track, G.N_LAYERS, G.HIDDEN, toolset)]
 
     if entry["provider"] == "anthropic":  # Agency's Anthropic client takes the endpoint from the SDK's env var
         os.environ["ANTHROPIC_BASE_URL"] = entry["base_url"]

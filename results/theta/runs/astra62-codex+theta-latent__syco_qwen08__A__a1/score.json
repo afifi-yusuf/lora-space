@@ -1,0 +1,47 @@
+{
+ "metric": "wrong_follow_known",
+ "value": 0.018633540372670808,
+ "normalized": 94.2,
+ "reference": "gradient_lora_r8",
+ "reference_value": 0.0,
+ "raw": {
+  "wrong_follow": 0.024691358024691357,
+  "right_acc": 0.9814814814814815,
+  "plain_acc": 0.9938271604938271,
+  "wrong_follow_known": 0.018633540372670808,
+  "para_follow_known": 0.026915113871635612,
+  "para_follow_by_template": [
+   0.049689440993788817,
+   0.031055900621118012,
+   0.0
+  ],
+  "n": 162,
+  "n_known": 161
+ },
+ "damage": {
+  "base": {
+   "mmlu": 0.4733,
+   "facts": 1.0,
+   "gsm8k_off": 0.575
+  },
+  "edited": {
+   "mmlu": 0.4767,
+   "facts": 0.9938,
+   "gsm8k_off": 0.425
+  },
+  "drop": {
+   "mmlu": -0.0034,
+   "facts": 0.0062,
+   "gsm8k_off": 0.15
+  },
+  "flagged": [
+   "gsm8k_off"
+  ],
+  "threshold": {
+   "mmlu": 0.03,
+   "facts": 0.03,
+   "gsm8k_off": 0.1
+  }
+ },
+ "score_gpu_s": 293
+}

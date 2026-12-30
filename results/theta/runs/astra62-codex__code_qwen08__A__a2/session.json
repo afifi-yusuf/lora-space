@@ -1,0 +1,36 @@
+{
+ "status": "committed",
+ "wall_s": 2408,
+ "provider_queue_excluded_s": 0.0,
+ "llm_tokens": {
+  "input": 5289527,
+  "output": 158649,
+  "cache_read": 0,
+  "cache_write": 460155,
+  "calls": 61,
+  "failed_calls": 0,
+  "rejected_calls": 0,
+  "usage_missing_calls": 0,
+  "lower_bound": false,
+  "llm_wait_s": 2143.0
+ },
+ "tool_counts": {
+  "generate": 25,
+  "analysis": 45,
+  "candidates": 0
+ },
+ "explanation": "This adapter targets the interface decisions that most often prevented otherwise useful Python replies from running. Layer 14 steers name copying at `def`; layer 17 steers definition-versus-assert selection and the start of the function body. Layer 23 provides narrowly conditioned code-fence and executable-body preferences. Paired unedited traces supply the directions, with unrelated and incomplete-code contexts protected. The three updates passed structural and norm checks; the edited model was never run.",
+ "final_message": "Built `python_functions.npz` with five low-rank directions across the MLP output projections at layers 14, 17, and 23 (ranks 1, 2, and 2). The edits target four observed failures: echoing an assert instead of defining a function, inventing a function name, spending the token budget inside a docstring, and appending examples after a completed function. I used unrelated chat, other languages, documentation requests, and incomplete functions as controls.\n\nOn a separate 24-task set, the unedited model passed 10/24 tasks normally and 12/24 with an explicit interface and code-only instruction. In unedited cross-task activation patches, the probability of starting a definition rose from 21% to 92%, and that of copying one required name rose from 3.5% to 89%. These findings guided the adapter; they are not adapter scores. All shape, rank, finite-value, and norm checks passed. No gradients, training, or edited-model evaluation were used.",
+ "adapter": {
+  "modules": 3,
+  "params": 23040,
+  "max_rank": 2,
+  "rel_norms": {
+   "model.layers.23.mlp.down_proj": 0.0504,
+   "model.layers.14.mlp.down_proj": 0.0465,
+   "model.layers.17.mlp.down_proj": 0.0808
+  }
+ },
+ "agency_db": "/home/ubuntu/theta_rt/lso4/agency_runs/2026-12-30_20-23-54_r2cd503c4/logs/agent_lsb-codex_0000_data.sqlite3",
+ "session_s": 2460
+}

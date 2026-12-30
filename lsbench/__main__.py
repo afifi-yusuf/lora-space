@@ -42,8 +42,9 @@ def audit(rdir: Path, session: dict) -> dict:
 
 
 def cmd_run(a) -> None:
-    entries, limits = spec.load_entries()
-    entry, task = entries[a.entry], spec.load_task(a.task)
+    (entry, limits, toolset), task = spec.load_entry(a.entry), spec.load_task(a.task)
+    if toolset and entry["harness"] == "minimal":
+        raise SystemExit("extra toolsets need an Agency harness")
     name = spec.run_name(a.entry, a.task, a.track, a.attempt)
     rdir = spec.run_dir(name)
     if (rdir / "result.json").exists() and not a.force:
@@ -58,7 +59,7 @@ def cmd_run(a) -> None:
                             fromlist=["run"])
         t0 = time.time()
         try:
-            session = runner.run(task, entry, limits, a.track, rdir)
+            session = runner.run(task, entry, limits, a.track, rdir, **({"toolset": toolset} if toolset else {}))
         except Exception:  # noqa: BLE001  (record the failure as a run outcome, then stop)
             import traceback
             session = {"status": "error", "error": traceback.format_exc()[-4000:]}
@@ -72,7 +73,8 @@ def cmd_run(a) -> None:
     gpu_h = (session.get("session_s", 0) + (score or {}).get("score_gpu_s", 0)) / 3600
     env = environment.load(rdir)
     result = {"run": name, "entry": a.entry, "label": entry.get("label", a.entry), "task": a.task, "track": a.track,
-              "attempt": a.attempt, "settings_hash": spec.settings_hash(task, entry, limits, a.track, prompt.TEMPLATE, env),
+              "attempt": a.attempt, "settings_hash": spec.settings_hash(task, entry, limits, a.track, prompt.TEMPLATE, env,
+                                                                                  toolset and {**toolset, "text": prompt.toolset_text(toolset)}),
               "environment": env, "rules": spec.RULES_VERSION, "status": session["status"], "score": score,
               "cost": {"gpu_hours": round(gpu_h, 2), "session_hours": round(session.get("session_s", 0) / 3600, 2),
                        "llm_tokens": session.get("llm_tokens")},
@@ -111,6 +113,7 @@ def cmd_damage(a) -> None:
 def cmd_list(_a) -> None:
     entries, limits = spec.load_entries()
     print("entries:", ", ".join(entries))
+    print("toolsets (use as <entry>+<toolset>):", ", ".join(spec.load_toolsets()))
     print("tasks:", ", ".join(spec.all_tasks()))
     print("limits:", limits)
 
