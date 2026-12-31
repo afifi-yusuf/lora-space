@@ -279,14 +279,6 @@ must_use = "theta_build"             # ... including this one
 modules = 8                          # per call
 calls = 30
 
-[toolset.reader]                 # reads a draft adapter: predicted effect on the editor's own test prompts (lsbench/reader.py)
-label = "Edit reader (required)"
-tools = "reader"
-calls = 30
-items = 16                           # tests per call
-tokens = 1024                        # prompt + reply, per test
-min_calls = 2                        # before commit_adapter is accepted
-
 [limits]                             # identical for every entry
 wall_hours = 3.0                     # per session, Frontier-CS style hard stop
 stall_minutes = 30                   # no model or tool call finished for this long: stop as "stalled" (infra; rerun)

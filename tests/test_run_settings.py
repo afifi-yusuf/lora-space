@@ -128,14 +128,6 @@ def test_text_directions_have_their_own_tools_and_requirement():
     assert not re.findall(r"\b(python|coding|code|math\w*|guess\w*|sycophan\w*)\b", said.lower())  # no hint about a task
 
 
-def test_reader_has_one_tool_and_its_own_text():
-    _, _, t = spec.load_entry("astra62-codex+reader")
-    names = [x["name"] for x in prompt.tool_schemas("A", 24, 1024, t)]
-    assert "edit_effect" in names and not [n for n in names if n.startswith("theta_")] and names[-1] == "commit_adapter"
-    said = prompt.toolset_text(t)
-    assert "at least 2 edit_effect calls" in said and "Theta" not in said + json.dumps(prompt.reader_schemas(t))
-
-
 def test_commit_waits_for_the_required_theta_calls(tmp_path):
     import threading
     pytest.importorskip("numpy")

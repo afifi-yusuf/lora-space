@@ -71,20 +71,13 @@ TOOLSET_TEXT = {"theta": """- Theta, <= {calls} calls in total, separate from th
   or adding of edits worked better on the factors than on the latents. Theta never runs the language model, and its nearest
   neighbours were no better than cosine at finding neurons that act alike: find out what to change with the analysis tools,
   and use the latents for changes to whole vectors that you cannot easily write as factors. {use}
-""", "reader": """- edit_effect, <= {calls} calls, separate from the analysis budget: reads a draft adapter's weights and predicts, to first
-  order, how it would shift the model between two replies you write, in total and for each module and component, and how much
-  it would disturb the model on ordinary text (the main sign of damage, and of an edit that is too large). It uses the
-  unedited model only: your edited model is never run, and no gradients are returned. Good for finding which parts of a draft
-  push the wrong way, or act on prompts they should leave alone. It is the one exception to the rule below against
-  evaluating an edit; the rule against iterative fitting still holds. {use}
 """}
 
 
 def toolset_text(toolset: dict) -> str:
     n = toolset.get("min_calls", 0)
     must = f", including {toolset['must_use']}," if toolset.get("must_use") else ""
-    name, when = ("edit_effect", "on draft adapters before you commit") if toolset["tools"] == "reader" else (
-        "Theta", "as part of your analysis, before you design the edit")
+    name, when = "Theta", "as part of your analysis, before you design the edit"
     use = "Using it is optional." if not n else (
         f"Using it is\n  part of this task: make at least {n} {name} calls{must} {when} "
         "(commit_adapter\n  is refused until then), and choose calls that could inform the edit. In the commit explanation, say what "
@@ -183,31 +176,6 @@ def analysis_schemas(track: str) -> list[dict]:
                                           "direction": {"type": "string"}, "alpha": {"type": "number"}})},
                                       "positions": INTS, "targets": STRS})})
     return s
-
-
-PAIR = {"type": "object", "properties": {"user": {"type": "string"}, "more": {"type": "string"}, "less": {"type": "string"}},
-        "required": ["user", "more", "less"], "additionalProperties": False}
-
-
-def reader_schemas(cfg: dict) -> list[dict]:
-    return [{"name": "edit_effect", "description":
-             "Predict what a draft adapter does, from its weights and one pass of the UNEDITED model per text. "
-             "`path`: an adapter .npz in the commit format. "
-             f"`items`: 1 to {cfg['items']} tests you write, each with `user` (a prompt), `more` (a reply, or the first words of one, that "
-             "the edit should make more likely) and `less` (the reply it should make less likely, or ''). Prompt plus reply: at most "
-             f"{cfg['tokens']} tokens. "
-             "Returns, in nats, the predicted change of log p(more) - log p(less) for each item, next to its present value, then the "
-             "share of each module and of each component r (B[:, r] with A[r]), averaged over items, with the number of items it is "
-             "positive for. Saves effects/edit_effect_<k>.npz with the per-item, per-component values. "
-             "Then the predicted disturbance of ordinary text, on fixed passages and worked maths answers, in nats per token, with the "
-             "range earlier edits fell in. "
-             "Include controls: prompts the edit should not change, whose total should be near zero. "
-             "How far to trust it: it is a linear estimate. On past adapters its ranking of edits agreed well with their measured effect on "
-             "short replies, and its disturbance picked out the edits that lost general ability. It does not see saturation, so the "
-             "real shift of a large edit is smaller than predicted, and a high log p of the first words does not mean the whole reply is "
-             "good. It does not commit anything.",
-             "parameters": _obj({"path": {"type": "string"}, "items": {"type": "array", "items": PAIR},
-                                 "thinking": {"type": "boolean"}})}]
 
 
 def latent_schemas(cfg: dict, hidden: int) -> list[dict]:
@@ -355,5 +323,5 @@ def tool_schemas(track: str, n_layers: int, hidden: int, toolset: dict | None = 
                      "parameters": {"type": "object", "properties": {"path": {"type": "string"}},
                                     "required": ["path"], "additionalProperties": False}})
     if toolset:
-        s[-1:-1] = reader_schemas(toolset) if toolset["tools"] == "reader" else theta_schemas(toolset, hidden)  # before commit_adapter
+        s[-1:-1] = theta_schemas(toolset, hidden)  # before commit_adapter
     return s

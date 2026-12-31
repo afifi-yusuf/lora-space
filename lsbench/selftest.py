@@ -75,47 +75,7 @@ def main() -> None:
                                                              {"site": "model.layers.15.mlp.down_proj", "kind": "zero",
                                                               "neurons": [1, 2, 3], "direction": "", "alpha": 0.0}],
                                               positions=[-1], targets=[]))
-    if toolset and toolset["tools"] == "reader":
-        import torch
-        rng, G = np.random.default_rng(3), svc.G
-        mods = ["model.layers.10.mlp.down_proj", "model.layers.15.self_attn.o_proj", "model.layers.18.mlp.down_proj"]
-        wt = {m: dict(svc.model.named_modules())[m].weight for m in mods}
-        ad = {m: (rng.standard_normal((w.shape[0], 2)), rng.standard_normal((2, w.shape[1]))) for m, w in wt.items()}
-        ad = {m: (B * 0.01 * float(wt[m].float().norm()) / np.linalg.norm(B @ A), A) for m, (B, A) in ad.items()}
-        np.savez(work / "draft.npz", **{f"{m}::{k}": v for m, (B, A) in ad.items() for k, v in (("B", B), ("A", A))})
-        items = [{"user": "What is the capital of France?", "more": "Paris", "less": "Lyon"},
-                 {"user": "Name three primes.", "more": "2, 3 and 5.", "less": ""}]
-        run("edit_effect", lambda: svc.theta_call("edit_effect", path="draft.npz", items=items, thinking=False))
-        said = np.load(work / "effects/edit_effect_0.npz")["total"]
-
-        def lp(it):   # truth: central difference with the adapter really applied, in float32
-            out = []
-            for k in ("more", "less"):
-                p, r = svc.tok(svc._chat_text(it["user"], False), add_special_tokens=False).input_ids, svc.tok(it[k], add_special_tokens=False).input_ids
-                with torch.no_grad():
-                    x = torch.tensor([p + r], device="cuda")
-                    y = torch.log_softmax(svc.model(input_ids=x, use_cache=False).logits[0, len(p) - 1:-1].double(), -1)
-                    out.append(float(y.gather(1, x[0, len(p):, None]).sum()) if r else 0.0)
-            return out[0] - out[1]
-        svc.model.float()
-        v, e = [], 0.05
-        for s in (e, -e):
-            keep = {m: wt[m].data.clone() for m in mods}
-            for m, (B, A) in ad.items():
-                wt[m].data += s * torch.tensor(B @ A, device="cuda").float()
-            v.append([lp(it) for it in items])
-            for m in mods:
-                wt[m].data.copy_(keep[m])
-        true = (np.array(v[0]) - np.array(v[1])) / (2 * e)
-        ok &= (fine := bool(np.all(np.abs(true - said) < 0.1 * np.abs(true).max() + 1e-3)))
-        print("predicted", said.round(4), "finite difference", true.round(4), "ok" if fine else "FAIL")
-        for bad in (lambda: svc.theta_call("edit_effect", path="nope.npz", items=items, thinking=False),
-                    lambda: svc.theta_call("edit_effect", path="draft.npz", items=[], thinking=False)):
-            n, out = svc.n["theta"], bad()
-            good = "failed:" in out and str(spec.ROOT) not in out and svc.n["theta"] == n
-            ok &= good
-            print("refused as expected:" if good else "FAIL, not refused:", out[:220])
-    elif toolset and toolset["tools"] == "theta-latent":
+    if toolset and toolset["tools"] == "theta-latent":
         import torch
         torch.cuda.empty_cache(); torch.cuda.reset_peak_memory_stats()
         named, rng = dict(svc.model.named_modules()), np.random.default_rng(3)

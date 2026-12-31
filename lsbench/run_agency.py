@@ -135,8 +135,7 @@ def run(task: dict, entry: dict, limits: dict, track: str, rdir: Path, toolset: 
     }
     for name in (*svc.ANALYSIS, "intervene"):
         impl[name] = lambda a, name=name: svc.analysis(name, **a.to_dict())
-    for name in ("theta_encode", "theta_decode", "theta_similar", "theta_direction", "theta_open", "theta_draft", "theta_build",
-                 "edit_effect"):
+    for name in ("theta_encode", "theta_decode", "theta_similar", "theta_direction", "theta_open", "theta_draft", "theta_build"):
         impl[name] = lambda a, name=name: svc.theta_call(name, **a.to_dict())
     tools = [wrap(s, impl[s["name"]]) for s in prompt.tool_schemas(track, G.N_LAYERS, G.HIDDEN, toolset)]
 
